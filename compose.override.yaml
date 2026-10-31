@@ -1,0 +1,6 @@
+# Automatically combined with compose.yaml during local development.
+# CI uses `docker compose -f compose.yaml ...` to test the BAKED image.
+services:
+  odoo:
+    volumes:
+      - ./addons:/mnt/extra-addons:ro
