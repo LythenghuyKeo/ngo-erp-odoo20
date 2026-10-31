@@ -1,0 +1,260 @@
+# NGO ERP — Odoo 20 Starter
+
+A **junior-friendly starter repository** for an NGO ERP on **Odoo 20 Community**, **PostgreSQL**, **Adminer**, **Docker Compose**, and **GitHub Actions**. The starter includes a small, installable `ngo_grants` module; it is **not** the full NGO ERP MVP.
+
+> Start here. For decisions, module boundaries, data flow, Clean Architecture mapping, security, and the feature roadmap, see [architecture.md](architecture.md).
+
+## 1. What you will run
+
+| Service | Image | Local address | Notes |
+|---|---|---|---|
+| Odoo | Custom image **based on** `odoo:20.0-20261015` | http://localhost:8069 | Built from `Dockerfile` |
+| PostgreSQL | `postgres:16.15-bookworm` | Docker network only (`db:5432`) | Named volume preserves data |
+| Adminer | `adminer:5.5.1` | http://localhost:8080 | Optional developer tool |
+
+Only Odoo and Adminer are published, and only to **127.0.0.1**. PostgreSQL is not exposed to your host by default.
+
+### Requirements
+
+- Docker Desktop (macOS/Windows) or Docker Engine + Compose V2 (Linux).
+- Git and a code editor.
+- Recommended: 8 GB RAM or more and several GB of available disk space.
+- An internet connection for the first image pull.
+- No local Python, PostgreSQL, or Odoo installation is required.
+
+Confirm the commands work:
+
+```bash
+docker --version
+docker compose version
+git --version
+```
+
+## 2. First-time setup (junior checklist)
+
+### Step 1 — clone the project
+
+```bash
+git clone <YOUR_GITHUB_REPOSITORY_URL>
+cd odoo20-ngo-starter
+```
+
+If you received the ZIP instead of a Git repository, extract it, open the folder, and later create a GitHub repository for it.
+
+### Step 2 — create local credentials
+
+```bash
+cp .env.example .env
+```
+
+Open `.env` and **change the two password placeholders**. The PostgreSQL password and the Odoo master password must be different. Use random, strong passwords; do not commit `.env`.
+
+- `POSTGRES_USER`: PostgreSQL role (default `odoo`)
+- `POSTGRES_PASSWORD`: PostgreSQL role password
+- `ODOO_MASTER_PASSWORD`: Odoo database-manager/master password (**not** your user login password)
+- `ODOO_DB_NAME`: Suggested Odoo database name (default `ngo_dev`; create this name in Step 5)
+- `ODOO_HTTP_PORT`, `ADMINER_HTTP_PORT`: Host ports, if you need to change them
+
+### Step 3 — start all three services
+
+```bash
+docker compose --profile tools up -d --build
+```
+
+Explanation:
+
+- `--build` builds the application image from the official Odoo 20 base and copies project addons.
+- `--profile tools` starts Adminer along with Odoo and PostgreSQL.
+- `-d` runs services in the background.
+- `compose.override.yaml` is automatically loaded **only for normal local Compose commands**; it mounts `./addons` into Odoo for editing.
+
+Check:
+
+```bash
+docker compose --profile tools ps
+docker compose logs --tail=100 odoo
+```
+
+The database health check must pass before Odoo starts. The first run can take longer because images must be downloaded.
+
+### Step 4 — open Odoo and Adminer
+
+- **Odoo:** http://localhost:8069
+- **Adminer:** http://localhost:8080
+
+Adminer login:
+
+| Field | Value |
+|---|---|
+| System | PostgreSQL |
+| Server | `db` (not `localhost`) |
+| Username | `POSTGRES_USER` from `.env` |
+| Password | `POSTGRES_PASSWORD` from `.env` |
+| Database | `postgres` initially, or `ngo_dev` after creating the Odoo database |
+
+Within Docker, `db` is the PostgreSQL hostname. `localhost` in the Adminer container points to Adminer itself, **not** PostgreSQL.
+
+### Step 5 — create the Odoo development database
+
+Open http://localhost:8069/web/database/manager (or follow Odoo's initial setup screen):
+
+1. Enter the **Odoo master password** from `.env`.
+2. Choose database name **`ngo_dev`** (matching `ODOO_DB_NAME` in `.env`).
+3. Set an administrator email and a **different** user-login password.
+4. Choose your desired language/country and create the database.
+5. Log into Odoo.
+
+> Keep master, database, and admin-user passwords distinct. Creation is a manual one-time setup on local machines; CI creates a disposable test database automatically.
+
+### Step 6 — install the sample NGO module
+
+In Odoo, enable Developer Mode (Settings / Activate Developer Mode). Go to **Apps**, update the apps list if prompted, clear the default Apps filter if necessary, search for **NGO Grants**, and install it.
+
+Once installed, the **NGO ERP → Grants** menu should appear. Create a donor in Contacts first if needed; the grant form can also create a donor contact via the Donor field. Create a test grant, activate it, and then close it.
+
+If the module is absent, check `docker compose logs odoo`, refresh the Apps list, and verify the addon path. The example module lives at `addons/ngo_grants`.
+
+## 3. Daily development commands
+
+```bash
+# Start Odoo and PostgreSQL (without Adminer)
+docker compose up -d
+
+# Start with Adminer
+docker compose --profile tools up -d
+
+# Inspect containers
+docker compose --profile tools ps
+
+# Follow Odoo logs
+docker compose logs -f odoo
+
+# Restart Odoo after changing Python code
+docker compose restart odoo
+
+# Upgrade the addon after changing models, views, security, or manifest
+# IMPORTANT: stop the web server to avoid concurrent registry/database updates
+docker compose stop odoo
+docker compose run --rm odoo odoo -d ngo_dev -u ngo_grants --stop-after-init
+docker compose up -d odoo
+
+# Stop containers without deleting any database or filestore
+docker compose --profile tools down
+```
+
+For a new file added to `addons/` in local development, the bind mount makes it visible without rebuilding. Python changes need a restart. Odoo model, XML, or security changes generally need a module upgrade. CI/CD builds a **new image** rather than relying on a bind mount.
+
+### Local automated Odoo tests
+
+**Use a disposable test database, not `ngo_dev`.** Stop the running Odoo server only if necessary to free resources; test DB uses the same PostgreSQL server but a different database.
+
+```bash
+docker compose run --rm odoo \
+  odoo -d ngo_test -i ngo_grants \
+  --test-tags /ngo_grants --stop-after-init --without-demo
+```
+
+For subsequent test runs against existing `ngo_test`, use `-u ngo_grants` instead of `-i ngo_grants`. To get a clean installation test, drop only `ngo_test` first (through Adminer or PostgreSQL), **never** the development database.
+
+Static checks (if Python 3 is installed on your host):
+
+```bash
+python3 scripts/validate_repo.py
+python3 -m compileall -q addons scripts
+```
+
+## 4. Repository layout
+
+```text
+odoo20-ngo-starter/
+├── .github/workflows/ci-cd.yml    # PR CI, main-branch container publish
+├── .env.example                   # Local environment template (no real secrets)
+├── .gitignore
+├── .dockerignore
+├── Dockerfile                     # Custom application image FROM official Odoo 20
+├── compose.yaml                   # Reproducible base stack (no dev bind mounts)
+├── compose.override.yaml          # Local development addon bind mount
+├── docker/start-odoo.sh           # Secure runtime Odoo config generation
+├── addons/
+│   └── ngo_grants/                # Example installable Odoo addon
+│       ├── __init__.py
+│       ├── __manifest__.py
+│       ├── domain/grant_rules.py   # Pure, framework-independent business rules
+│       ├── models/grant.py        # Odoo ORM model and adapters
+│       ├── security/ir.model.access.csv
+│       ├── views/grant_views.xml
+│       └── tests/test_grant.py
+├── scripts/validate_repo.py       # Manifest, XML, CSV sanity checks
+├── ruff.toml
+├── architecture.md                # Architecture and engineering decisions
+└── docs/JUNIOR_TASKS.md           # Task split, acceptance criteria, PR checklist
+```
+
+## 5. CI/CD (GitHub Actions)
+
+Workflow: `.github/workflows/ci-cd.yml`
+
+**Every pull request:**
+
+1. Install Python 3.12 and Ruff; lint and compile source.
+2. Validate manifests, referenced XML, and access CSV files.
+3. Build the real Odoo 20 application image.
+4. Start PostgreSQL with Compose and wait for its health check.
+5. Install `ngo_grants` in disposable `ngo_ci` DB and run Odoo tests.
+6. Remove temporary containers and volumes.
+
+**After a successful push to `main`:** build and publish the custom Odoo image to **GitHub Container Registry** using the repository's `GITHUB_TOKEN`, tagged `:main` and `:<commit SHA>`.
+
+> **CD scope:** This starter **publishes** a tested image; it does **not** automatically deploy to a production server. Real deployment needs an approved target environment, image promotion policy, safe module upgrades, backups, HTTPS, secrets, and rollback plan. Do not treat a green workflow as permission to alter a live NGO database.
+
+### Set up GitHub
+
+1. Push this folder to a new GitHub repository.
+2. Check **Actions** is enabled; verify **Packages** permissions allow writing packages with `GITHUB_TOKEN`.
+3. Open a PR; make sure `validate-and-test` passes.
+4. Merge to `main`; the `publish-image` job should create `ghcr.io/<owner>/<repo>:main`.
+5. Require CI checks and code review in GitHub branch-protection settings.
+
+If the repository or package has restrictive organization permissions, adjust the organization's allowed `GITHUB_TOKEN` package settings. Do **not** add a personal access token just to make the starter workflow work.
+
+### What is *not* automated
+
+- Production deployment or database migration.
+- Odoo module upgrade on an existing persistent database.
+- Backup/restore or disaster recovery.
+- Security audit, performance testing, full NGO RBAC, and multi-company isolation.
+
+## 6. Troubleshooting
+
+| Problem | Check / fix |
+|---|---|
+| Docker daemon error | Start Docker Desktop; `docker info` |
+| Port 8069 or 8080 in use | Change `.env` host port, then `docker compose --profile tools up -d` |
+| Odoo cannot connect to DB | `docker compose logs db odoo`; review `.env` and database health |
+| Adminer connection refused | Use server **`db`**, PostgreSQL user/password from `.env` |
+| Addon missing | Apps → Update Apps List; check addon bind mount and `__manifest__.py` |
+| Python model changes not visible | Restart Odoo; for ORM schema changes, upgrade module |
+| `-u ngo_grants` fails | Read full Odoo error; check XML/CSV and database state; do not delete volumes |
+| Forgot Odoo master password | Update `.env` and restart Odoo; master password is distinct from Odoo user password |
+| DB password changed but login still fails | Postgres volume keeps original role credentials; changing `.env` alone does **not** change existing DB roles. Use `ALTER ROLE` or initialize a fresh **disposable** volume |
+
+### Data safety
+
+```bash
+# SAFE: stop and remove containers only
+docker compose --profile tools down
+
+# DANGEROUS: also deletes postgres_data + odoo_data named volumes
+# docker compose --profile tools down -v
+```
+
+Odoo attachments and filestore live in `odoo_data`, while relational data lives in `postgres_data`. **Back up both together.** Do not use Adminer to modify Odoo-managed tables directly; use the ORM or proper module upgrades.
+
+## 7. Documentation and team workflow
+
+- [Architecture and Clean Architecture adaptation](architecture.md)
+- [Official Odoo 20 developer documentation](https://www.odoo.com/documentation/20.0/developer.html)
+- [Official Odoo Docker image](https://hub.docker.com/_/odoo)
+- [Official Docker Compose documentation](https://docs.docker.com/compose/)
+
+**Definition of done for a junior developer:** setup reproducible on a clean machine, testable business rule, access control considered, reviewable PR, updated documentation, and green CI.
