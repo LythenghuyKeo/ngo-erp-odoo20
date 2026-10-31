@@ -17,7 +17,7 @@ Only Odoo and Adminer are published, and only to **127.0.0.1**. PostgreSQL is no
 ### Requirements
 
 - Docker Desktop (macOS/Windows) or Docker Engine + Compose V2 (Linux).
-- Git and a code editor.
+- Git, Make (GNU Make), and a code editor.
 - Recommended: 8 GB RAM or more and several GB of available disk space.
 - An internet connection for the first image pull.
 - No local Python, PostgreSQL, or Odoo installation is required.
@@ -35,16 +35,16 @@ git --version
 ### Step 1 — clone the project
 
 ```bash
-git clone <YOUR_GITHUB_REPOSITORY_URL>
-cd odoo20-ngo-starter
+git clone --branch main https://github.com/LythenghuyKeo/ngo-erp-odoo20.git
+cd ngo-erp-odoo20
 ```
 
-If you received the ZIP instead of a Git repository, extract it, open the folder, and later create a GitHub repository for it.
+If you received a ZIP, extract it and open the project folder instead.
 
 ### Step 2 — create local credentials
 
 ```bash
-cp .env.example .env
+make setup
 ```
 
 Open `.env` and **change the two password placeholders**. The PostgreSQL password and the Odoo master password must be different. Use random, strong passwords; do not commit `.env`.
@@ -58,7 +58,7 @@ Open `.env` and **change the two password placeholders**. The PostgreSQL passwor
 ### Step 3 — start all three services
 
 ```bash
-docker compose --profile tools up -d --build
+make up
 ```
 
 Explanation:
@@ -71,8 +71,8 @@ Explanation:
 Check:
 
 ```bash
-docker compose --profile tools ps
-docker compose logs --tail=100 odoo
+make ps
+make logs
 ```
 
 The database health check must pass before Odoo starts. The first run can take longer because images must be downloaded.
@@ -116,33 +116,38 @@ If the module is absent, check `docker compose logs odoo`, refresh the Apps list
 
 ## 3. Daily development commands
 
+Run `make help` to see the available shortcuts. Common commands:
+
 ```bash
-# Start Odoo and PostgreSQL (without Adminer)
-docker compose up -d
-
-# Start with Adminer
-docker compose --profile tools up -d
-
-# Inspect containers
-docker compose --profile tools ps
-
-# Follow Odoo logs
-docker compose logs -f odoo
-
-# Restart Odoo after changing Python code
-docker compose restart odoo
-
-# Upgrade the addon after changing models, views, security, or manifest
-# IMPORTANT: stop the web server to avoid concurrent registry/database updates
-docker compose stop odoo
-docker compose run --rm odoo odoo -d ngo_dev -u ngo_grants --stop-after-init
-docker compose up -d odoo
-
-# Stop containers without deleting any database or filestore
-docker compose --profile tools down
+make setup                 # Create .env once; edit its passwords before starting
+make up                    # Build and start Odoo, PostgreSQL, and Adminer
+make start                 # Start Odoo and PostgreSQL without Adminer
+make tools                 # Add Adminer to the running services
+make ps                    # Inspect container status
+make logs                  # Follow Odoo logs
+make restart               # Restart Odoo after Python-only changes
+make upgrade               # Safely upgrade ngo_grants in ngo_dev
+make test                  # Install and test ngo_grants in ngo_test
+make test-update           # Rerun tests against an existing ngo_test database
+make down                  # Stop containers and preserve data volumes
 ```
 
-For a new file added to `addons/` in local development, the bind mount makes it visible without rebuilding. Python changes need a restart. Odoo model, XML, or security changes generally need a module upgrade. CI/CD builds a **new image** rather than relying on a bind mount.
+Set `DB` or `TEST_DB` to use different databases, for example `make upgrade DB=ngo_dev` or `make test TEST_DB=ngo_test`. `make down` keeps the PostgreSQL and Odoo data volumes. To remove those volumes, use the documented Docker command with `-v` only when you intend to delete the local data.
+
+### Python linting and formatting
+
+Ruff is used for both linting and formatting; Black is not required. Install Ruff 0.13.0 to match CI, then run:
+
+```bash
+python3 -m pip install ruff==0.13.0
+make lint                 # Check Python lint rules
+make format               # Format Python source
+make format-check         # Check formatting without changing files
+make validate             # Validate manifests, XML, CSV, and Python syntax
+make quality              # Run lint, format check, and repository validation
+```
+
+CI enforces Ruff linting and formatting on pull requests and pushes to `main`. For changes to Python models, XML, security, or the manifest, run `make upgrade`; it stops Odoo while applying the upgrade and restarts the service afterward, even if the upgrade command fails.
 
 ### Local automated Odoo tests
 
@@ -172,6 +177,7 @@ odoo20-ngo-starter/
 ├── .gitignore
 ├── .dockerignore
 ├── Dockerfile                     # Custom application image FROM official Odoo 20
+├── Makefile                       # Shortcuts for Docker, tests, and quality checks
 ├── compose.yaml                   # Reproducible base stack (no dev bind mounts)
 ├── compose.override.yaml          # Local development addon bind mount
 ├── docker/start-odoo.sh           # Secure runtime Odoo config generation
@@ -181,7 +187,7 @@ odoo20-ngo-starter/
 │       ├── __manifest__.py
 │       ├── domain/grant_rules.py   # Pure, framework-independent business rules
 │       ├── models/grant.py        # Odoo ORM model and adapters
-│       ├── security/ir.model.access.csv
+│       ├── security/ir.access.csv
 │       ├── views/grant_views.xml
 │       └── tests/test_grant.py
 ├── scripts/validate_repo.py       # Manifest, XML, CSV sanity checks
