@@ -41,6 +41,7 @@ class TestGrant(TransactionCase):
 
     def test_activating_grant(self):
         grant = self._create_grant()
+        grant = grant.with_user(self.manager)
         grant.action_activate()
         self.assertEqual(grant.state, "active")
         grant.action_close()
@@ -63,7 +64,7 @@ class TestGrant(TransactionCase):
             viewer_grants.browse(grant.id).write({"name": "Changed"})
         with self.assertRaises(UserError):
             viewer_grants.browse(grant.id).action_activate()
-        grant.action_activate()
+        self.env["ngo.grant"].with_user(self.manager).browse(grant.id).action_activate()
         with self.assertRaises(UserError):
             viewer_grants.browse(grant.id).action_close()
 
