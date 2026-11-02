@@ -42,12 +42,12 @@ The user interface hides activation and closure buttons from viewers, but that i
 ### Model access: `addons/ngo_grants/security/ir.access.csv`
 
 ```csv
-id,name,model_id:id,group_id:id,perm_read,perm_write,perm_create,perm_unlink
-access_ngo_grant_viewer,ngo.grant.viewer,ngo_grants.model_ngo_grant,ngo_grants.group_grant_viewer,1,0,0,0
-access_ngo_grant_manager,ngo.grant.manager,ngo_grants.model_ngo_grant,ngo_grants.group_grant_manager,1,1,1,0
+id,name,model_id,group_id/id,operation,domain
+access_ngo_grant_viewer,ngo.grant.viewer,ngo.grant,ngo_grants.group_grant_viewer,r,
+access_ngo_grant_manager,ngo.grant.manager,ngo.grant,ngo_grants.group_grant_manager,cru,
 ```
 
-These are the standard Odoo access CSV columns. The permissions represented above are read-only for viewers and read/create/write for managers; deletion is denied to both.
+Odoo 20 encodes operations in one field: `r` is read, while `cru` is create, read, and update/write. Neither grant role has delete permission.
 
 ### Server-side action protection: `addons/ngo_grants/models/grant.py`
 
