@@ -81,7 +81,7 @@ The snippets are representative of the implementation; the model keeps its exist
 
 ## Verification
 
-Static validation, Python compilation, Ruff checks, and `git diff --check` passed. The first CI Odoo install exposed an outdated ACL column format: Odoo 20 does not accept `perm_read`. The file now uses Odoo 20's `operation` values (`r` and `cru`). Re-run CI to verify the corrected install and tests. Local Docker tests could not run because local `.env` credentials were not present.
+Static validation, Python compilation, Ruff checks, and `git diff --check` passed. CI confirmed Odoo 20's `ir.access.csv` requires `operation` values (`r` and `cru`); its first install also exposed tests that invoked manager-only actions as the admin user. Those tests now run the transitions as a Grant Manager. CI is being rerun to verify the corrections. Local Docker tests could not run because local `.env` credentials were not present.
 
 ## Scope
 
