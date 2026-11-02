@@ -45,12 +45,12 @@ Groups in `addons/ngo_grants/security/grant_security.xml`:
 </record>
 ```
 
-Model permissions in `addons/ngo_grants/security/ir.access.csv` (read, write, create, delete order):
+Model permissions in `addons/ngo_grants/security/ir.access.csv` using Odoo 20's `operation` field (`r` = read; `cru` = create, read, update/write):
 
 ```csv
-id,name,model_id,group_id/id,read,write,create,delete
-access_ngo_grant_viewer,ngo.grant.viewer,model_ngo_grant,ngo_grants.group_grant_viewer,1,0,0,0
-access_ngo_grant_manager,ngo.grant.manager,model_ngo_grant,ngo_grants.group_grant_manager,1,1,1,0
+id,name,model_id,group_id/id,operation,domain
+access_ngo_grant_viewer,ngo.grant.viewer,ngo.grant,ngo_grants.group_grant_viewer,r,
+access_ngo_grant_manager,ngo.grant.manager,ngo.grant,ngo_grants.group_grant_manager,cru,
 ```
 
 Server-side authorization in `addons/ngo_grants/models/grant.py`:
@@ -81,7 +81,7 @@ The snippets are representative of the implementation; the model keeps its exist
 
 ## Verification
 
-Static validation, Python compilation, Ruff checks, and `git diff --check` passed. The Docker Odoo integration tests could not run because local `.env` credentials were not present. CI is configured to run the addon tests and build the Docker-based Odoo 20 environment.
+Static validation, Python compilation, Ruff checks, and `git diff --check` passed. The first CI Odoo install exposed an outdated ACL column format: Odoo 20 does not accept `perm_read`. The file now uses Odoo 20's `operation` values (`r` and `cru`). Re-run CI to verify the corrected install and tests. Local Docker tests could not run because local `.env` credentials were not present.
 
 ## Scope
 
