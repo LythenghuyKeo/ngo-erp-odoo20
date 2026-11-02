@@ -1,3 +1,3 @@
-id,name,model_id:id,group_id:id,perm_read,perm_write,perm_create,perm_unlink
-access_ngo_grant_viewer,ngo.grant.viewer,model_ngo_grant,ngo_grants.group_grant_viewer,1,0,0,0
-access_ngo_grant_manager,ngo.grant.manager,model_ngo_grant,ngo_grants.group_grant_manager,1,1,1,0
+id,name,model_id,group_id/id,operation,domain
+access_ngo_grant_viewer,ngo.grant.viewer,ngo.grant,ngo_grants.group_grant_viewer,r,
+access_ngo_grant_manager,ngo.grant.manager,ngo.grant,ngo_grants.group_grant_manager,cru,
