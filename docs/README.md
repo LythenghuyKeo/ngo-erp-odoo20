@@ -1,0 +1,58 @@
+# Documentation repository
+
+All project documentation lives in this Git repository, next to the code it describes, so every
+change to behavior and its documentation are reviewed in the same pull request.
+
+## Layout
+
+| Path | Contents | Owner | Updated |
+|---|---|---|---|
+| `README.md` | Setup, daily commands, troubleshooting | Everyone | When setup or commands change |
+| `architecture.md` | Architecture, module boundaries, roadmap | Tech lead | When a boundary changes |
+| `AGENTS.md` | Test file and method naming rules | Tech lead | Rarely |
+| `CLAUDE.md` | Coding-agent workflow, Odoo and security rules | Tech lead | Rarely |
+| `docs/daily/<developer>/YYYY-MM-DD.md` | Daily development log | Each developer | Every day code changes |
+| `docs/tasks/YYYY-MM-DD-short-task-name.md` | Implementation record per task/PR | Task author | With the PR |
+| `docs/design/` | Feature designs before implementation | Task author | Before building |
+| `docs/adr/NNNN-short-title.md` | Architecture decision records | Tech lead | When a decision is made |
+| `docs/JUNIOR_TASKS.md` | Onboarding tasks, PR template, review checklist | Tech lead | Per sprint |
+| `docs/AI_DEVELOPMENT_WORKFLOW.md` | Reusable prompt for coding agents | Tech lead | Rarely |
+
+Developer folder names under `docs/daily/` are the slug of `git config user.name`
+(for example `Lythenghuy Keo` → `lythenghuy-keo`). Pass `--developer` to `scripts/devlog.py` to
+override it.
+
+## Daily development log
+
+Generate it after writing code:
+
+```bash
+make devlog
+```
+
+The file has two parts:
+
+1. **Generated facts** (between the `devlog:generated` markers): branch, commits, changed files
+   with line counts, and uncommitted changes. Produced from Git by `scripts/devlog.py`; never edit
+   by hand, re-run instead.
+2. **Narrative** written by the developer or coding agent:
+   - *Summary* — what changed and why, for the listed files only.
+   - *Tests and checks run* — exact commands and real results; `not run` with the reason otherwise.
+   - *Decisions and notes* — design choices, upgrade/migration impact, task record links.
+   - *Blockers and next steps*.
+
+## Task record
+
+One per implemented task, named `docs/tasks/YYYY-MM-DD-short-task-name.md`. Sections: summary of
+changes, authorization flow (diagram if roles change), code examples copied from the real files,
+verification (commands and results), scope and limitations. See
+[the grant access-control record](tasks/2026-11-02-grant-access-control.md).
+
+## Keeping docs in sync with code
+
+`make docs-check` (in `make quality` and in CI on every PR) compares the docs changed on the
+branch with the actual diff against `origin/main` and fails if:
+
+- a changed code file is not mentioned in a changed daily log or task record;
+- a changed doc points to a repo path that does not exist;
+- a daily log's generated block lists a file the branch did not change.
