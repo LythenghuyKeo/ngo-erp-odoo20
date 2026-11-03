@@ -39,7 +39,7 @@ jobs:
       - name: Install addon and run Odoo tests
         run: |
           docker compose -f compose.yaml run --rm -T odoo \
-            odoo -d ngo_ci -i ngo_grants --test-tags /ngo_grants \
+            odoo -d ngo_ci -i ngo_projects --test-tags /ngo_grants,/ngo_projects \
             --stop-after-init --without-demo
       - name: Container logs on failure
         if: failure()

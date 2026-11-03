@@ -12,12 +12,19 @@ Develop an Odoo-based NGO ERP for grant and project oversight, expense approvals
 
 | Area | Phase 1 intent | Proposed addon | Starter status |
 |---|---|---|---|
-| Grants & Projects | Donors, grants, projects, budgets, funding | `ngo_grants`, `ngo_projects` | **Example grant registry only** |
+| Grants & Projects | Donors, grants, projects, budgets, funding | `ngo_grants`, `ngo_projects` | Grant registry, standard Project extension, and attributed funding allocations |
 | Expense Requests & Approvals | Submit/validate/approve expenses, enforce budgets | `ngo_expenses` | Planned |
 | Procurement & Finance | Vendors, POs, vendor bills, project expense links | `ngo_procurement` | Planned |
 | Reporting | Budget vs actual, remaining funds, exports | `ngo_reporting` | Planned |
 
 Odoo already includes Contacts and may provide reusable Purchase and Accounting features depending on edition, availability, and business configuration. **Evaluate existing Odoo modules before creating new models.** Do not duplicate standard procurement or finance concepts without justification.
+
+The accepted NGO-03 design is implemented in `ngo_projects` by extending
+`project.project` and `ngo.grant` and adding `ngo.project.grant.allocation`.
+See the [implementation record](docs/tasks/2026-11-03-project-grant-allocation.md)
+for company migration, approval permissions, funding ceilings, and concurrency
+rules. The grant-only schema and ACL notes below describe the original baseline;
+the integration adds company boundaries and dedicated funding roles.
 
 ## 2. Architecture decision: Clean Architecture adapted, not transplanted
 

@@ -1,6 +1,6 @@
 # NGO ERP — Odoo 20 Starter
 
-A **junior-friendly starter repository** for an NGO ERP on **Odoo 20 Community**, **PostgreSQL**, **Adminer**, **Docker Compose**, and **GitHub Actions**. The starter includes a small, installable `ngo_grants` module; it is **not** the full NGO ERP MVP.
+A **junior-friendly starter repository** for an NGO ERP on **Odoo 20 Community**, **PostgreSQL**, **Adminer**, **Docker Compose**, and **GitHub Actions**. The starter includes installable `ngo_grants` and `ngo_projects` modules for grants, NGO projects, and approved funding allocations; expenses, procurement, and full financial reporting remain planned.
 
 > Start here. For decisions, module boundaries, data flow, Clean Architecture mapping, security, and the feature roadmap, see [architecture.md](architecture.md).
 
@@ -132,7 +132,25 @@ make test-update           # Rerun tests against an existing ngo_test database
 make down                  # Stop containers and preserve data volumes
 ```
 
-Set `DB` or `TEST_DB` to use different databases, for example `make upgrade DB=ngo_dev` or `make test TEST_DB=ngo_test`. `make down` keeps the PostgreSQL and Odoo data volumes. To remove those volumes, use the documented Docker command with `-v` only when you intend to delete the local data.
+Set `DB` or `TEST_DB` to use different databases, for example `make upgrade DB=ngo_dev` or `make test TEST_DB=ngo_test`. Tests install and cover both NGO addons by default. To run only the grant registry tests, use `make test ADDONS=ngo_grants TEST_TAGS=/ngo_grants`. `make down` keeps the PostgreSQL and Odoo data volumes. To remove those volumes, use the documented Docker command with `-v` only when you intend to delete the local data.
+
+### NGO projects and funding
+
+Install **NGO Projects and Funding** (`ngo_projects`) from Apps after reviewing the
+[implementation record and existing-grant ownership mapping](docs/tasks/2026-11-03-project-grant-allocation.md).
+Existing grants require an explicit company mapping before installation. `make upgrade`
+updates installed addons; it does not replace first-time installation.
+
+Assign **NGO Project Manager** to project owners and **NGO Funding Approver** to
+authorized funding approvers. **NGO Funding Viewer** provides read-only funding
+access. No role is assigned to ordinary internal users automatically. Open
+**NGO Funding → Projects**, save the draft project, then create draft grant
+allocations under **Allocations**. Activate the grant before approving funding;
+activate the project once its required details and funding are in place.
+
+Funding totals are approved ceilings, not cash or actual-spending balances.
+The current allocation flow supports matching company currencies; FX and expense
+enforcement are outside this addon.
 
 ### Python linting and formatting
 

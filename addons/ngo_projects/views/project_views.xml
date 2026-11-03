@@ -1,0 +1,37 @@
+<odoo>
+    <record id="project_form_ngo" model="ir.ui.view">
+        <field name="name">project.project.form.ngo</field>
+        <field name="model">project.project</field>
+        <field name="inherit_id" ref="project.edit_project"/>
+        <field name="arch" type="xml">
+            <xpath expr="//header" position="inside">
+                <button name="action_ngo_activate" type="object" string="Activate NGO Project" groups="ngo_projects.group_ngo_manager" invisible="not is_ngo_project or ngo_state not in ('draft', 'on_hold')"/>
+                <button name="action_ngo_hold" type="object" string="Hold" groups="ngo_projects.group_ngo_manager" invisible="not is_ngo_project or ngo_state != 'active'"/>
+                <button name="action_ngo_close" type="object" string="Close NGO Project" groups="ngo_projects.group_ngo_manager" invisible="not is_ngo_project or ngo_state not in ('active', 'on_hold')"/>
+                <button name="action_ngo_cancel" type="object" string="Cancel NGO Project" groups="ngo_projects.group_ngo_manager" invisible="not is_ngo_project or ngo_state not in ('draft', 'on_hold')"/>
+            </xpath>
+            <xpath expr="//sheet" position="inside">
+                <group string="NGO Project" groups="ngo_projects.group_ngo_viewer">
+                    <field name="is_ngo_project"/>
+                    <field name="ngo_code" invisible="not is_ngo_project" required="is_ngo_project"/>
+                    <field name="ngo_state" invisible="not is_ngo_project" readonly="1"/>
+                    <field name="company_id" invisible="not is_ngo_project" required="is_ngo_project"/>
+                    <field name="ngo_budget_amount" invisible="not is_ngo_project"/>
+                    <field name="ngo_funded_amount" invisible="not is_ngo_project"/>
+                    <field name="ngo_funding_gap" invisible="not is_ngo_project"/>
+                </group>
+                <group string="Grant Funding" invisible="not is_ngo_project" groups="ngo_projects.group_ngo_viewer">
+                    <field name="ngo_allocation_ids" context="{'default_project_id': id}"/>
+                </group>
+            </xpath>
+        </field>
+    </record>
+    <record id="action_ngo_projects" model="ir.actions.act_window">
+        <field name="name">NGO Projects</field>
+        <field name="res_model">project.project</field>
+        <field name="view_mode">list,form</field>
+        <field name="domain">[('is_ngo_project', '=', True)]</field>
+        <field name="context">{'default_is_ngo_project': True}</field>
+    </record>
+    <menuitem id="menu_ngo_projects" name="Projects" parent="menu_funding_root" action="action_ngo_projects" sequence="1"/>
+</odoo>
