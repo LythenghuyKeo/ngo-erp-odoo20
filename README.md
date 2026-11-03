@@ -259,6 +259,7 @@ Odoo attachments and filestore live in `odoo_data`, while relational data lives 
 ## 7. Documentation and team workflow
 
 - [Architecture and Clean Architecture adaptation](architecture.md)
+- [NGO-03 project, grant, and budget design proposal](docs/NGO-03_PROJECT_GRANT_DESIGN.md)
 - [Official Odoo 20 developer documentation](https://www.odoo.com/documentation/20.0/developer.html)
 - [Official Odoo Docker image](https://hub.docker.com/_/odoo)
 - [Official Docker Compose documentation](https://docs.docker.com/compose/)
