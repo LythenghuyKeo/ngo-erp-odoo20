@@ -4,7 +4,7 @@
 
 This file is the single source of truth for how any agent works in this repository. Tool-specific
 notes live at the end (Claude Code also reads [CLAUDE.md](CLAUDE.md), which imports this file).
-Read [README.md](README.md) and [architecture.md](architecture.md) before changing the application.
+Read [README.md](README.md) and [docs/architecture.md](docs/architecture.md) before changing the application.
 Preserve unrelated local work and keep each task within scope.
 
 ---
@@ -65,7 +65,7 @@ record, daily log and fix phase unless the user approves follow-up edits.
 
 ## Architecture and addon layout
 
-Clean Architecture is **adapted to Odoo, not transplanted** (architecture.md § 2).
+Clean Architecture is **adapted to Odoo, not transplanted** (docs/architecture.md § 2).
 
 ```
 addons/<addon>/
@@ -195,7 +195,7 @@ Documentation lives in this repository; the index is [docs/README.md](docs/READM
 | Daily development log | `docs/daily/<developer>/YYYY-MM-DD.md` | Every day you change code |
 | Task record | `docs/tasks/YYYY-MM-DD-short-task-name.md` | Every implemented task/PR |
 | Design / decision | `docs/design/`, `docs/adr/NNNN-title.md` | Before a new model or boundary |
-| Setup / architecture | `README.md`, `architecture.md` | When described behavior changes |
+| Setup / architecture | `README.md`, `docs/architecture.md` | When described behavior changes |
 
 After writing code:
 
@@ -250,6 +250,7 @@ Do not translate identifiers, paths, log lines or quoted user text.
 ├── addons/ngo_grants/     # Starter addon (domain/, models/, security/, views/, tests/)
 ├── docker/start-odoo.sh   # Container entrypoint
 ├── docs/
+│   ├── architecture.md    # Architecture and roadmap
 │   ├── README.md          # Documentation index
 │   ├── daily/             # Daily logs per developer (generated facts + narrative)
 │   ├── tasks/             # Task records
@@ -262,7 +263,6 @@ Do not translate identifiers, paths, log lines or quoted user text.
 ├── .github/workflows/ci-cd.yml  # Lint, docs check, Odoo install + tests, GHCR publish
 ├── AGENTS.md              # This file (all agents)
 ├── CLAUDE.md              # Claude Code entry point, imports this file
-├── architecture.md        # Architecture and roadmap
 ├── compose.yaml           # Odoo, PostgreSQL, Adminer (compose.override.yaml mounts addons)
 ├── Dockerfile             # Pinned Odoo 20 image + addons
 ├── Makefile               # All commands (`make help`)

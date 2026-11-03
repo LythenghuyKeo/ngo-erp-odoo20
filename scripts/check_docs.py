@@ -31,7 +31,7 @@ CODE_FILES = {
     ".dockerignore",
     ".gitignore",
 }
-ROOT_DOCS = {"README.md", "architecture.md", "AGENTS.md", "CLAUDE.md"}
+ROOT_DOCS = {"README.md", "AGENTS.md", "CLAUDE.md"}
 PATH_PATTERN = re.compile(r"`([A-Za-z0-9_.\-/]+)`")
 REPO_ROOTS = ("addons/", "scripts/", "docker/", "docs/", ".github/")
 
