@@ -1,6 +1,6 @@
 # NGO-03: Project, donor, grant, and budget design
 
-**Status:** Proposed for team review; no model implementation authorized by this document.
+**Status:** Accepted by the requester on 2026-11-03. Implementation proceeds in a separate PR; this PR remains documentation only.
 **Date:** 2026-11-03
 **Issue:** [NGO-03 / #3](https://github.com/LythenghuyKeo/ngo-erp-odoo20/issues/3)
 **Baseline:** `main` at `867a86197f1089d5a1f78449e823f6be08a986fe`.
@@ -316,8 +316,7 @@ All rules below are proposals for the implementation PR, not current behavior.
 
 ## 7. ADR-003: Reuse Project and allocate grants explicitly
 
-**Status:** Proposed; approval means agreement on the design, not permission to
-merge unreviewed implementation.
+**Status:** Accepted by the requester on 2026-11-03; implementation is authorized in a separate PR. Implementation still requires review before merge.
 **Context:** Existing grant registry and Odoo Project must support projects funded
 by multiple awards and grants funding multiple projects, with funding ceilings.
 
@@ -341,7 +340,7 @@ to optional stage configuration or subjective health reports.
 
 ## 8. Open decisions and approval checklist
 
-Proposed defaults are reviewable recommendations, not established NGO policy.
+The requester accepted the proposed MVP defaults on 2026-11-03. Existing-grant ownership still requires an explicit per-database mapping; deferred finance topics remain outside the implementation.
 
 | Question for review | Proposed default | Decision owner / gate |
 |---|---|---|
@@ -356,7 +355,7 @@ Proposed defaults are reviewable recommendations, not established NGO policy.
 | How are committed/used allocations amended and audited? | Block reduction/cancellation once obligations exist | Finance; full revision/audit policy before expenses integrate |
 | Category budgets, indirect costs, internal contributions, and fiscal periods? | Defer; internal funding must become an explicit agreed source | Finance + reporting; resolve before detailed budget/expense implementation |
 
-Team review should record the accepted/rejected defaults in this ADR. No Python,
+The accepted MVP defaults are recorded above. Any later departure needs a reviewed amendment. No Python,
 manifest dependency, schema, ACL, or production-data changes belong in this PR.
 
 ## 9. Validation and follow-up implementation checks
