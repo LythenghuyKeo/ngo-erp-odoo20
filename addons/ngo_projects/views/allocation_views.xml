@@ -1,0 +1,67 @@
+<odoo>
+    <record id="allocation_list" model="ir.ui.view">
+        <field name="name">ngo.project.grant.allocation.list</field>
+        <field name="model">ngo.project.grant.allocation</field>
+        <field name="arch" type="xml">
+            <list decoration-muted="state == 'cancelled'">
+                <field name="project_id"/>
+                <field name="grant_id"/>
+                <field name="amount"/>
+                <field name="currency_id"/>
+                <field name="date_start"/>
+                <field name="date_end"/>
+                <field name="state"/>
+                <field name="company_id" groups="base.group_multi_company"/>
+            </list>
+        </field>
+    </record>
+    <record id="allocation_form" model="ir.ui.view">
+        <field name="name">ngo.project.grant.allocation.form</field>
+        <field name="model">ngo.project.grant.allocation</field>
+        <field name="arch" type="xml">
+            <form string="Grant Funding Allocation">
+                <header>
+                    <button name="action_approve" type="object" string="Approve" class="oe_highlight" groups="ngo_projects.group_funding_approver" invisible="state != 'draft'"/>
+                    <button name="action_cancel" type="object" string="Cancel" groups="ngo_projects.group_funding_approver" invisible="state == 'cancelled'"/>
+                    <button name="action_reset_draft" type="object" string="Return to Draft" groups="ngo_projects.group_funding_approver" invisible="state != 'cancelled'"/>
+                    <button name="action_open_amendment" type="object" string="Amend" groups="ngo_projects.group_funding_approver" invisible="state != 'approved'"/>
+                    <field name="state" widget="statusbar"/>
+                </header>
+                <sheet>
+                    <group>
+                        <field name="project_id" readonly="id" domain="[('is_ngo_project', '=', True)]"/>
+                        <field name="grant_id" readonly="id" domain="[('company_id', '=', company_id)]"/>
+                        <field name="company_id"/>
+                        <field name="currency_id"/>
+                        <field name="amount" readonly="state != 'draft'"/>
+                        <field name="date_start" readonly="state != 'draft'"/>
+                        <field name="date_end" readonly="state != 'draft'"/>
+                        <field name="approved_by"/>
+                        <field name="approved_on"/>
+                    </group>
+                </sheet>
+                <chatter/>
+            </form>
+        </field>
+    </record>
+    <record id="action_allocations" model="ir.actions.act_window">
+        <field name="name">Grant Funding Allocations</field>
+        <field name="res_model">ngo.project.grant.allocation</field>
+        <field name="view_mode">list,form</field>
+    </record>
+    <menuitem id="menu_funding_root" name="NGO Funding" groups="ngo_projects.group_ngo_viewer" sequence="45"/>
+    <record id="allocation_amend_form" model="ir.ui.view">
+        <field name="name">ngo.allocation.amend.wizard.form</field>
+        <field name="model">ngo.allocation.amend.wizard</field>
+        <field name="arch" type="xml">
+            <form string="Amend Funding Allocation">
+                <group><field name="allocation_id"/><field name="reason"/></group>
+                <footer>
+                    <button name="action_apply" type="object" string="Return to Draft" class="oe_highlight"/>
+                    <button special="cancel" string="Cancel"/>
+                </footer>
+            </form>
+        </field>
+    </record>
+    <menuitem id="menu_allocations" name="Allocations" parent="menu_funding_root" action="action_allocations"/>
+</odoo>

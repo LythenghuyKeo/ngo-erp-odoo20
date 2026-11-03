@@ -6,6 +6,8 @@ PYTHON ?= python3
 RUFF ?= ruff
 DB ?= ngo_dev
 TEST_DB ?= ngo_test
+ADDONS ?= ngo_grants,ngo_projects
+TEST_TAGS ?= /ngo_grants,/ngo_projects
 
 .PHONY: help setup compose-check build up start tools down ps logs restart upgrade test test-update lint format format-check validate quality
 
@@ -46,17 +48,17 @@ logs: ## Follow recent Odoo logs
 restart: ## Restart Odoo after Python-only changes
 	$(COMPOSE) restart odoo
 
-upgrade: ## Safely upgrade ngo_grants in DB (default: ngo_dev)
+upgrade: ## Safely upgrade installed NGO addons in DB (default: ngo_dev)
 	@set -e; \
 	$(COMPOSE) stop odoo; \
 	trap '$(COMPOSE) up -d odoo' EXIT; \
-	$(COMPOSE) run --rm odoo odoo -d $(DB) -u ngo_grants --stop-after-init
+	$(COMPOSE) run --rm odoo odoo -d $(DB) -u $(ADDONS) --stop-after-init
 
-test: ## Install ngo_grants and run Odoo tests in TEST_DB (default: ngo_test)
-	$(COMPOSE) run --rm odoo odoo -d $(TEST_DB) -i ngo_grants --test-tags /ngo_grants --stop-after-init --without-demo
+test: ## Install NGO addons and run Odoo tests in TEST_DB (default: ngo_test)
+	$(COMPOSE) run --rm odoo odoo -d $(TEST_DB) -i $(ADDONS) --test-tags $(TEST_TAGS) --stop-after-init --without-demo
 
-test-update: ## Update ngo_grants and rerun Odoo tests in an existing TEST_DB
-	$(COMPOSE) run --rm odoo odoo -d $(TEST_DB) -u ngo_grants --test-tags /ngo_grants --stop-after-init --without-demo
+test-update: ## Update NGO addons and rerun Odoo tests in an existing TEST_DB
+	$(COMPOSE) run --rm odoo odoo -d $(TEST_DB) -u $(ADDONS) --test-tags $(TEST_TAGS) --stop-after-init --without-demo
 
 lint: ## Run Ruff lint checks
 	$(RUFF) check addons scripts

@@ -1,0 +1,10 @@
+id,name,model_id,group_id/id,operation,domain
+grant_company_restriction,Grant company boundary,ngo.grant,,crud,"[('company_id', 'in', company_ids)]"
+allocation_company_restriction,Allocation company boundary,ngo.project.grant.allocation,,crud,"[('company_id', 'in', company_ids)]"
+allocation_viewer,Approved funding viewer,ngo.project.grant.allocation,group_ngo_viewer,r,"[('state', '=', 'approved'), ('project_id', 'access', 'read')]"
+allocation_manager,Assigned project allocation manager,ngo.project.grant.allocation,group_ngo_manager,crud,"[('project_id.user_id', '=', user.id), ('project_id', 'access', 'read')]"
+allocation_approver,Funding approval,ngo.project.grant.allocation,group_funding_approver,crud,
+ngo_project_viewer,NGO project viewer,project.project,group_ngo_viewer,r,"[('is_ngo_project', '=', True)]"
+ngo_project_manager,Assigned NGO project manager,project.project,group_ngo_manager,cru,"[('is_ngo_project', '=', True), ('user_id', '=', user.id)]"
+ngo_project_approver,NGO funding project approver,project.project,group_funding_approver,crud,"[('is_ngo_project', '=', True)]"
+allocation_amend_wizard,Funding amendment wizard,ngo.allocation.amend.wizard,group_funding_approver,crud,
