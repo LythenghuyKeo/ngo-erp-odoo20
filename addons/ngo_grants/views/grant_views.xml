@@ -21,9 +21,11 @@
             <form string="Grant">
                 <header>
                     <button name="action_activate" string="Activate" type="object"
-                            class="btn-primary" invisible="state != 'draft'"/>
+                            class="btn-primary" invisible="state != 'draft'"
+                            groups="ngo_grants.group_grant_manager"/>
                     <button name="action_close" string="Close" type="object"
-                            invisible="state != 'active'"/>
+                            invisible="state != 'active'"
+                            groups="ngo_grants.group_grant_manager"/>
                     <field name="state" widget="statusbar"/>
                 </header>
                 <sheet>
