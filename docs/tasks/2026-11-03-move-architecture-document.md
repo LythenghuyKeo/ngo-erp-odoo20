@@ -12,7 +12,8 @@
 
 ## Verification and scope
 
-Verified the moved file's SHA-256 matches the original. Documentation references,
-repository quality checks and the final review are checked before completion.
+The moved file's SHA-256 matches the original. Relative Markdown links, `make devlog`,
+`make quality`, `make docs-check` and `git diff --check` passed. The final reviewer
+reported no actionable findings.
 This change does not alter addon behavior or the architecture proposal itself;
 Docker/Odoo application tests are not needed for the document relocation.
