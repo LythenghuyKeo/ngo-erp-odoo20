@@ -8,7 +8,7 @@ change to behavior and its documentation are reviewed in the same pull request.
 | Path | Contents | Owner | Updated |
 |---|---|---|---|
 | `README.md` | Setup, daily commands, troubleshooting | Everyone | When setup or commands change |
-| `architecture.md` | Architecture, module boundaries, roadmap | Tech lead | When a boundary changes |
+| `docs/architecture.md` | Architecture, module boundaries, roadmap | Tech lead | When a boundary changes |
 | `AGENTS.md` | Rules for all coding agents: orchestration, Odoo, security, quality, test naming, docs | Tech lead | Rarely |
 | `CLAUDE.md` | Claude Code entry point; imports `AGENTS.md` and adds Claude-only notes | Tech lead | Rarely |
 | `docs/daily/<developer>/YYYY-MM-DD.md` | Daily development log | Each developer | Every day code changes |
