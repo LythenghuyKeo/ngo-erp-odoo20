@@ -6,8 +6,9 @@ PYTHON ?= python3
 RUFF ?= ruff
 DB ?= ngo_dev
 TEST_DB ?= ngo_test
+BASE ?= origin/main
 
-.PHONY: help setup compose-check build up start tools down ps logs restart upgrade test test-update lint format format-check validate quality
+.PHONY: help setup compose-check build up start tools down ps logs restart upgrade test test-update lint format format-check validate devlog docs-check quality
 
 help: ## Show available project commands
 	@awk 'BEGIN { FS = ":.*## " } /^[a-zA-Z_-]+:.*## / { printf "  make %-16s %s\n", $$1, $$2 }' $(MAKEFILE_LIST)
@@ -71,4 +72,10 @@ validate: ## Validate addon metadata and compile Python sources
 	$(PYTHON) scripts/validate_repo.py
 	$(PYTHON) -m compileall -q addons scripts
 
-quality: lint format-check validate ## Run local lint, formatting, and repository checks
+devlog: ## Create/refresh today's daily log from Git (DATE=YYYY-MM-DD for another day)
+	$(PYTHON) scripts/devlog.py $(if $(DATE),--date $(DATE))
+
+docs-check: ## Fail if daily logs/task records drift from the real change (BASE=origin/main)
+	$(PYTHON) scripts/check_docs.py --base $(BASE)
+
+quality: lint format-check validate docs-check ## Run local lint, formatting, repository, and docs checks

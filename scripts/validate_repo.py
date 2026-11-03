@@ -3,11 +3,34 @@
 import ast
 import csv
 import pathlib
+import re
 import sys
 import xml.etree.ElementTree as ET
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 ADDONS = ROOT / "addons"
+TEST_FILE = re.compile(r"^test_[a-z0-9]+(_[a-z0-9]+)*\.py$")
+
+
+def check_tests(addon: pathlib.Path) -> None:
+    """Odoo only runs test modules that tests/__init__.py imports."""
+    tests_dir = addon / "tests"
+    if not tests_dir.is_dir():
+        return
+    init_source = (tests_dir / "__init__.py").read_text(encoding="utf-8")
+    imported = {
+        alias.name
+        for node in ast.walk(ast.parse(init_source))
+        if isinstance(node, ast.ImportFrom)
+        for alias in node.names
+    }
+    for path in sorted(tests_dir.glob("*.py")):
+        if path.name == "__init__.py" or path.name.startswith("common"):
+            continue
+        if not TEST_FILE.match(path.name):
+            raise RuntimeError(f"Test file must be named test_<feature>.py: {path}")
+        if path.stem not in imported:
+            raise RuntimeError(f"{path.name} is not imported in {tests_dir / '__init__.py'}")
 
 
 def main() -> None:
@@ -29,7 +52,8 @@ def main() -> None:
                     rows = list(csv.DictReader(source))
                     if not rows:
                         raise RuntimeError(f"Empty security CSV: {file_path}")
-        print(f"OK: {addon.name} manifest, declared assets")
+        check_tests(addon)
+        print(f"OK: {addon.name} manifest, declared assets, test modules")
     print("Static checks passed (does not replace Odoo installation/tests).")
 
 
