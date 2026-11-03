@@ -390,3 +390,7 @@ The later implementation PR must verify at least:
 
 These are acceptance scenarios for future work; this documentation PR does not
 claim that the proposed models or rules already exist.
+
+For implementation order, a proposed file layout, illustrative model excerpts,
+and a reusable coding prompt after approval, see the
+[implementation guide](tasks/2026-11-03-project-grant-implementation-plan.md).
