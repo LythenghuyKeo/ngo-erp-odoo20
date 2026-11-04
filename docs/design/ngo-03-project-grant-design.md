@@ -1,10 +1,10 @@
 # NGO-03: Project, donor, grant, and budget design
 
-**Status:** Accepted by the requester on 2026-11-03. Implementation proceeds in a separate PR; this PR remains documentation only.
+**Status:** MVP defaults accepted by the requester on 2026-11-03; [PR #6](https://github.com/LythenghuyKeo/ngo-erp-odoo20/pull/6) awaits team review before merge. Implementation is proposed separately in [PR #7](https://github.com/LythenghuyKeo/ngo-erp-odoo20/pull/7); this PR is documentation only.
 **Date:** 2026-11-03
 **Issue:** [NGO-03 / #3](https://github.com/LythenghuyKeo/ngo-erp-odoo20/issues/3)
 **Baseline:** `main` at `867a86197f1089d5a1f78449e823f6be08a986fe`.
-**Decision record:** ADR-003 below, refining the deferred decision in [architecture.md](../architecture.md#10-deferred-architecture-decisions-record-as-adrs).
+**Decision record:** [ADR-0003](../adr/0003-project-grant-allocation.md), refining the deferred ADR-003 in [architecture.md](../architecture.md#10-deferred-architecture-decisions-record-as-adrs).
 
 ## 1. Recommendation and scope
 
@@ -24,9 +24,9 @@ budget revisions, and database migrations require subsequent approved work.
 
 ### Repository baseline
 
-Inspected [grant.py](../addons/ngo_grants/models/grant.py),
-[grant_rules.py](../addons/ngo_grants/domain/grant_rules.py),
-[manifest](../addons/ngo_grants/__manifest__.py), views, ACLs, and tests on the
+Inspected [grant.py](../../addons/ngo_grants/models/grant.py),
+[grant_rules.py](../../addons/ngo_grants/domain/grant_rules.py),
+[manifest](../../addons/ngo_grants/__manifest__.py), views, ACLs, and tests on the
 baseline commit, rather than unrelated uncommitted grant-access changes.
 
 | Existing grant field | Current definition / behavior |
@@ -43,7 +43,12 @@ allocations, budget ledger, or analytic linkage. Workflow actions validate
 transitions, but direct state writes are not independently guarded. The baseline
 ACL grants all internal users read/create/write, denies deletion, and has no
 company record rules. Those are baseline limitations, not approved production
-security. Integration must coordinate with the separate grant-access work.
+security.
+
+This baseline describes `main` at `867a861`. Since then, PR #9 (NGO-02 grant access) merged
+Grant Viewer (`r`) and Grant Manager (`cru`) groups and a server-side
+`_check_manager_access()` on the grant `action_*` methods; still no company record rules.
+Funding permissions must reuse those groups and checks rather than duplicate them.
 
 ### Odoo 20 models considered
 
@@ -103,7 +108,7 @@ docker compose -p ngo03 -f compose.yaml -f /private/tmp/ngo03-compose.yaml run -
 
 The temporary override supplies a read-only mount from the clean checkout's
 `addons` directory to `/mnt/extra-addons`; `.env` uses independent passwords.
-For a new machine, follow [README setup](../README.md#2-first-time-setup-junior-checklist)
+For a new machine, follow [README setup](../../README.md#2-first-time-setup-junior-checklist)
 and build the dated image first. Never reuse a real development database for this
 probe. Runtime results are recorded in section 9.
 
@@ -123,7 +128,7 @@ erDiagram
     res_company ||--o{ project_project : owns_NGO_projects
     res_users o|--o{ project_project : manages
     res_currency ||--o{ ngo_grant : denominates
-    res_currency ||--o{ project_project : denominates_NGO_budget
+    res_currency ||--o{ res_company : is_currency_of
     ngo_grant ||--o{ ngo_project_grant_allocation : funds
     project_project ||--o{ ngo_project_grant_allocation : receives
     project_project ||--o{ project_task : contains
@@ -140,7 +145,8 @@ erDiagram
 
 Underscored diagram names map to dotted Odoo model names; allocation maps to
 `ngo.project.grant.allocation`. Company links on grants and NGO requirements are
-proposed additions. Each allocation has exactly one project and one grant.
+proposed additions. A project has no stored currency link: Odoo computes its read-only
+`currency_id` from the project company. Each allocation has exactly one project and one grant.
 A draft project or grant can have zero allocations. An active NGO project needs
 at least one approved positive allocation; a grant can be active before assignment.
 One donor can have many grants. Each grant has exactly one donor; a consortium
@@ -224,7 +230,9 @@ this key explicitly before implementation.
 Use `mail.thread` on the allocation to track approval, cancellation, and ceiling
 changes, plus standard create/write metadata. Chatter is useful change history,
 not an immutable financial audit ledger. Do not create a budget-line model until
-cost categories or revision requirements justify it. Optional grant/project
+cost categories or revision requirements justify it; the NGO-04 budget and reporting
+design ([PR #54](https://github.com/LythenghuyKeo/ngo-erp-odoo20/pull/54)) proposes one
+per allocation and expense category on that basis. Optional grant/project
 shortcut fields must be computed read-only projections of allocations.
 
 ## 5. Budget association and examples
@@ -314,29 +322,10 @@ All rules below are proposals for the implementation PR, not current behavior.
     NGO flag after allocation is prohibited, and neither copying nor template use
     carries approved funding into another project.
 
-## 7. ADR-003: Reuse Project and allocate grants explicitly
+## 7. Decision record
 
-**Status:** Accepted by the requester on 2026-11-03; implementation is authorized in a separate PR. Implementation still requires review before merge.
-**Context:** Existing grant registry and Odoo Project must support projects funded
-by multiple awards and grants funding multiple projects, with funding ceilings.
-
-**Decision:** Extend `project.project`; retain `res.partner` and `ngo.grant`;
-introduce only `ngo.project.grant.allocation` as the attributed association.
-Use conditional NGO requirements and a controlled NGO lifecycle; retain standard
-stages/health. Start with a same-company, same-currency funding envelope and one
-row per grant/project pair. Use existing analytics later for cost attribution.
-
-**Alternatives:** A standalone NGO project duplicates native functions; either
-one-to-many direction loses a required funding case; a plain many-to-many loses
-budget attributes. A second budget hierarchy or per-category ledger is premature
-until categories, revisions, and accounting integration are agreed.
-
-**Consequences:** Co-funding works without duplicating project identity; explicit
-amounts support donor/project funding reports. Implementation must handle parent
-revalidation, financial permissions, locking, company backfill, and protected
-workflow writes. Same-currency MVP intentionally blocks cross-currency allocations.
-An explicit NGO lifecycle adds a field but avoids coupling funding authorization
-to optional stage configuration or subjective health reports.
+The decision, alternatives and consequences are recorded in
+[ADR-0003: Reuse Project and allocate grants explicitly](../adr/0003-project-grant-allocation.md).
 
 ## 8. Open decisions and approval checklist
 
@@ -351,7 +340,7 @@ The requester accepted the proposed MVP defaults on 2026-11-03. Existing-grant o
 | Is a single company currency sufficient? | Yes for MVP allocations; retain foreign-currency grants unallocated | Finance; otherwise design FX date/rate/rounding and dual amounts first |
 | One cumulative allocation per pair, or installments/periods? | One pair and one eligibility window | Grants lead; multi-period requirements change uniqueness and revision design |
 | Separate NGO lifecycle vs controlled native stages? | Separate lifecycle, stage closure guarded | Project lead; confirm usability and standard reporting expectations |
-| Who can approve, amend, cancel, and view funding? | Dedicated funding approver; project membership insufficient | Finance + security owner; coordinate grant-access work before implementation |
+| Who can approve, amend, cancel, and view funding? | Dedicated funding approver; project membership insufficient | Finance + security owner; build on the merged NGO-02 grant groups before implementation |
 | How are committed/used allocations amended and audited? | Block reduction/cancellation once obligations exist | Finance; full revision/audit policy before expenses integrate |
 | Category budgets, indirect costs, internal contributions, and fiscal periods? | Defer; internal funding must become an explicit agreed source | Finance + reporting; resolve before detailed budget/expense implementation |
 
@@ -360,9 +349,10 @@ manifest dependency, schema, ACL, or production-data changes belong in this PR.
 
 ## 9. Validation and follow-up implementation checks
 
-Documentation checks: repository validator, whitespace/diff check, relative-link
+On 2026-11-03: repository validator, whitespace/diff check, relative-link
 resolution, and comparison with the baseline grant source and installed Odoo 20
-source all passed. The isolated `ngo03_design` database installed `project` and
+source passed. On 2026-11-04, after merging `main` and moving this document,
+`make quality` passed and every relative link was re-verified. The isolated `ngo03_design` database installed `project` and
 the clean baseline `ngo_grants` together successfully on Odoo `20.0-20261015`.
 The process exited 0 and reported `0 failed, 0 error(s) of 6 tests`; this is the
 reported selected-suite total, including Odoo web test hooks, not six new design
@@ -385,11 +375,11 @@ The later implementation PR must verify at least:
 - RPC/import workflow bypass rejection, cancellation/reapproval audit history,
   template/copy behavior, archived-total retention, and restricted deletion.
 - Clean install and upgrade with existing grants and standard projects; explicit
-  company backfill and compatibility with the grant-access changes.
+  company backfill and compatibility with the merged NGO-02 grant groups.
 
 These are acceptance scenarios for future work; this documentation PR does not
 claim that the proposed models or rules already exist.
 
-For implementation order, a proposed file layout, illustrative model excerpts,
-and a reusable coding prompt after approval, see the
-[implementation guide](tasks/2026-11-03-project-grant-implementation-plan.md).
+The investigation and its verification are recorded in the
+[NGO-03 task record](../tasks/2026-11-03-ngo-03-project-grant-design.md). The implementation is
+proposed in [PR #7](https://github.com/LythenghuyKeo/ngo-erp-odoo20/pull/7).
