@@ -250,7 +250,9 @@ Cross-review PRs across streams. Architecture and CI must not become one develop
 - **ADR-001:** one NGO / multi-company / multi-tenant boundary?
 - **ADR-002:** use built-in Accounting/Purchase vs implement limited alternatives in Community?
 - **ADR-003:** donor, grant, program, project, budget hierarchy and currency conversions.
-  Proposed project/grant funding design: [NGO-03 and ADR-003](docs/NGO-03_PROJECT_GRANT_DESIGN.md) (awaiting team review; programs and FX remain open).
+  Project/grant relationship: [NGO-03 design](design/ngo-03-project-grant-design.md) and
+  [ADR-0003](adr/0003-project-grant-allocation.md) (MVP defaults accepted by the requester;
+  awaiting team review; programs and FX remain open).
 - **ADR-004:** budget enforcement and concurrent expense approval reservation policy.
 - **ADR-005:** external audit reports and Excel export format.
 - **ADR-006:** production hosting, deployment, credential management, and recovery.
