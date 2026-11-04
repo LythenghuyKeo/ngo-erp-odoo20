@@ -151,7 +151,8 @@ def render_block(developer: str, author: str, day: dt.date) -> str:
         "",
         f"- Developer: `{developer}`",
         f"- Date: {day.isoformat()}",
-        f"- Branch: `{git('rev-parse', '--abbrev-ref', 'HEAD').strip()}`",
+        # Plain text: check_docs.py treats a backticked docs/... branch name as a repo path.
+        f"- Branch: {git('rev-parse', '--abbrev-ref', 'HEAD').strip()}",
         f"- Includes uncommitted changes: {'yes' if include_worktree else 'no'}",
         "",
         "### Commits",
