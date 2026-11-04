@@ -2,7 +2,7 @@
 
 A **junior-friendly starter repository** for an NGO ERP on **Odoo 20 Community**, **PostgreSQL**, **Adminer**, **Docker Compose**, and **GitHub Actions**. The starter includes a small, installable `ngo_grants` module; it is **not** the full NGO ERP MVP.
 
-> Start here. For decisions, module boundaries, data flow, Clean Architecture mapping, security, and the feature roadmap, see [architecture.md](architecture.md).
+> Start here. For decisions, module boundaries, data flow, Clean Architecture mapping, security, and the feature roadmap, see [architecture.md](docs/architecture.md).
 
 ## 1. What you will run
 
@@ -192,8 +192,9 @@ odoo20-ngo-starter/
 │       └── tests/test_grant.py
 ├── scripts/validate_repo.py       # Manifest, XML, CSV sanity checks
 ├── ruff.toml
-├── architecture.md                # Architecture and engineering decisions
-└── docs/JUNIOR_TASKS.md           # Task split, acceptance criteria, PR checklist
+└── docs/
+    ├── architecture.md            # Architecture and engineering decisions
+    └── JUNIOR_TASKS.md            # Task split, acceptance criteria, PR checklist
 ```
 
 ## 5. CI/CD (GitHub Actions)
@@ -258,7 +259,8 @@ Odoo attachments and filestore live in `odoo_data`, while relational data lives 
 
 ## 7. Documentation and team workflow
 
-- [Architecture and Clean Architecture adaptation](architecture.md)
+- [Agent instructions and test naming conventions](AGENTS.md) ([Claude entry point](CLAUDE.md))
+- [Architecture and Clean Architecture adaptation](docs/architecture.md)
 - [NGO-03 project, grant, and budget design proposal](docs/NGO-03_PROJECT_GRANT_DESIGN.md)
 - [Official Odoo 20 developer documentation](https://www.odoo.com/documentation/20.0/developer.html)
 - [Official Odoo Docker image](https://hub.docker.com/_/odoo)
