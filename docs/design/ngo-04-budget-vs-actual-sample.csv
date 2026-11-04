@@ -1,0 +1,12 @@
+row_type,grant_reference,donor,project,expense_category,allocated_budget,outstanding_commitments,actual_expenditure,available_budget,donor_funding_received,currency,reporting_period
+line,GR-2026-001,Riverbend Foundation,WASH-01 Village Water Points,PER Personnel,40000.00,0.00,18500.00,21500.00,,USD,2026-01-01..2026-06-30
+line,GR-2026-001,Riverbend Foundation,WASH-01 Village Water Points,TRV Travel,8000.00,1200.00,3450.00,3350.00,,USD,2026-01-01..2026-06-30
+line,GR-2026-001,Riverbend Foundation,WASH-01 Village Water Points,EQP Equipment,35000.00,12000.00,21000.00,2000.00,,USD,2026-01-01..2026-06-30
+line,GR-2026-001,Riverbend Foundation,WASH-01 Village Water Points,SUP Supplies,12000.00,2300.00,4780.00,4920.00,,USD,2026-01-01..2026-06-30
+line,GR-2026-001,Riverbend Foundation,WASH-01 Village Water Points,IND Indirect costs,5000.00,0.00,2340.00,2660.00,,USD,2026-01-01..2026-06-30
+grant_total,GR-2026-001,Riverbend Foundation,,,100000.00,15500.00,50070.00,34430.00,60000.00,USD,2026-01-01..2026-06-30
+line,GR-2026-002,Northwind Health Trust,HLT-02 Mobile Clinics,PER Personnel,25000.00,0.00,9200.00,15800.00,,EUR,2026-01-01..2026-06-30
+line,GR-2026-002,Northwind Health Trust,HLT-02 Mobile Clinics,MED Medical supplies,15000.00,4100.00,7650.00,3250.00,,EUR,2026-01-01..2026-06-30
+line,GR-2026-002,Northwind Health Trust,HLT-02 Mobile Clinics,TRV Travel,6000.00,450.00,5380.00,170.00,,EUR,2026-01-01..2026-06-30
+line,GR-2026-002,Northwind Health Trust,HLT-02 Mobile Clinics,IND Indirect costs,4000.00,0.00,1600.00,2400.00,,EUR,2026-01-01..2026-06-30
+grant_total,GR-2026-002,Northwind Health Trust,,,50000.00,4550.00,23830.00,21620.00,25000.00,EUR,2026-01-01..2026-06-30
