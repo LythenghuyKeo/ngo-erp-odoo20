@@ -36,6 +36,7 @@ class NgoGrant(models.Model):
                 raise ValidationError(str(exc)) from exc
 
     def action_activate(self):
+        self._check_manager_access()
         for grant in self:
             try:
                 grant.state = next_grant_state(grant.state, "activate")
@@ -43,8 +44,13 @@ class NgoGrant(models.Model):
                 raise UserError(str(exc)) from exc
 
     def action_close(self):
+        self._check_manager_access()
         for grant in self:
             try:
                 grant.state = next_grant_state(grant.state, "close")
             except ValueError as exc:
                 raise UserError(str(exc)) from exc
+
+    def _check_manager_access(self):
+        if not self.env.user.has_group("ngo_grants.group_grant_manager"):
+            raise UserError("Only Grant Managers can change a grant's status.")

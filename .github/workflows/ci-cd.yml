@@ -15,9 +15,14 @@ jobs:
     timeout-minutes: 35
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
+      - name: Docs match the change (no drift)
+        if: github.event_name == 'pull_request'
+        run: python scripts/check_docs.py --base "origin/${{ github.base_ref }}"
       - name: Static checks
         run: |
           python -m pip install ruff==0.13.0

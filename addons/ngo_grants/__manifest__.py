@@ -6,6 +6,7 @@
     "license": "LGPL-3",
     "depends": ["base"],
     "data": [
+        "security/grant_security.xml",
         "security/ir.access.csv",
         "views/grant_views.xml",
     ],
