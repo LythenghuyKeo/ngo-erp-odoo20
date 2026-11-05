@@ -148,8 +148,11 @@ Odoo framework persists transaction / renders the result
 ### Minimal example schema
 
 ```text
-res.partner (existing Odoo model)
+res.partner (existing Odoo model, extended by ngo_grants)
   id  ───────────────┐
+  is_donor           │
+  donor_type         │
+  donor_status = active / inactive
                      │
 ngo.grant            │
   id                 │
@@ -162,7 +165,7 @@ ngo.grant            │
   state = draft / active / closed
 ```
 
-Current baseline validation: amount must be greater than zero, end date may not precede start date, and workflow transitions must be valid.
+Current baseline validation: amount must be greater than zero, end date may not precede start date, workflow transitions must be valid, and a newly assigned grant donor must be an active, non-archived donor contact (`donor_id` is `ondelete="restrict"`, so archiving keeps existing grant references).
 
 ### Security boundaries (must be expanded before real NGO usage)
 
