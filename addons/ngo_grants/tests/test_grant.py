@@ -10,7 +10,7 @@ class TestGrant(TransactionCase):
     @classmethod
     def setUpClass(cls):
         super().setUpClass()
-        cls.donor = cls.env["res.partner"].create({"name": "Test Donor"})
+        cls.donor = cls.env["res.partner"].create({"name": "Test Donor", "is_donor": True})
         cls.viewer = new_test_user(
             cls.env,
             login="grant_viewer",
@@ -62,10 +62,10 @@ class TestGrant(TransactionCase):
             viewer_grants.create({"name": "Viewer Grant", "donor_id": self.donor.id, "amount": 50})
         with self.assertRaises(AccessError):
             viewer_grants.browse(grant.id).write({"name": "Changed"})
-        with self.assertRaises(UserError):
+        with self.assertRaises(AccessError):
             viewer_grants.browse(grant.id).action_activate()
         self.env["ngo.grant"].with_user(self.manager).browse(grant.id).action_activate()
-        with self.assertRaises(UserError):
+        with self.assertRaises(AccessError):
             viewer_grants.browse(grant.id).action_close()
 
     def test_manager_can_create_edit_activate_and_close(self):

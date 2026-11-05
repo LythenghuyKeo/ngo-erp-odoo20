@@ -1,0 +1,98 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<odoo>
+    <record id="view_partner_form_ngo_donor" model="ir.ui.view">
+        <field name="name">res.partner.form.ngo.donor</field>
+        <field name="model">res.partner</field>
+        <field name="inherit_id" ref="base.view_partner_form"/>
+        <field name="arch" type="xml">
+            <xpath expr="//div[@name='warning_tax']" position="after">
+                <div class="alert alert-warning" role="alert" name="warning_ngo_donor_duplicate"
+                     groups="ngo_grants.group_grant_viewer"
+                     invisible="not donor_duplicate_ids">
+                    Potential duplicate donors (same name, email or tax ID). Review them; records
+                    are not merged automatically.
+                </div>
+            </xpath>
+            <xpath expr="//notebook" position="inside">
+                <page string="Donor" name="ngo_donor" groups="ngo_grants.group_grant_viewer">
+                    <group>
+                        <group>
+                            <field name="can_edit_donor" invisible="1"/>
+                            <field name="is_donor" readonly="not can_edit_donor"/>
+                            <field name="donor_type" invisible="not is_donor"
+                                   readonly="not can_edit_donor"/>
+                            <field name="donor_status" invisible="not is_donor"
+                                   readonly="not can_edit_donor"/>
+                        </group>
+                    </group>
+                    <field name="donor_duplicate_ids" invisible="not donor_duplicate_ids"
+                           readonly="1">
+                        <list>
+                            <field name="name"/>
+                            <field name="email"/>
+                            <field name="vat"/>
+                            <field name="donor_status"/>
+                        </list>
+                    </field>
+                </page>
+            </xpath>
+        </field>
+    </record>
+
+    <record id="view_partner_list_ngo_donor" model="ir.ui.view">
+        <field name="name">res.partner.list.ngo.donor</field>
+        <field name="model">res.partner</field>
+        <field name="priority">100</field>
+        <field name="arch" type="xml">
+            <list string="Donors">
+                <field name="name"/>
+                <field name="email"/>
+                <field name="vat"/>
+                <field name="donor_type"/>
+                <field name="donor_status"/>
+            </list>
+        </field>
+    </record>
+
+    <record id="view_partner_search_ngo_donor" model="ir.ui.view">
+        <field name="name">res.partner.search.ngo.donor</field>
+        <field name="model">res.partner</field>
+        <field name="priority">100</field>
+        <field name="arch" type="xml">
+            <search string="Donors">
+                <field name="name"/>
+                <field name="email"/>
+                <field name="vat"/>
+                <filter string="Active Donors" name="active_donors"
+                        domain="[('donor_status', '=', 'active')]"/>
+                <filter string="Inactive Donors" name="inactive_donors"
+                        domain="[('donor_status', '=', 'inactive')]"/>
+                <separator/>
+                <filter string="Archived" name="archived" domain="[('active', '=', False)]"/>
+                <group>
+                    <filter string="Donor Type" name="group_donor_type"
+                            context="{'group_by': 'donor_type'}"/>
+                    <filter string="Donor Status" name="group_donor_status"
+                            context="{'group_by': 'donor_status'}"/>
+                </group>
+            </search>
+        </field>
+    </record>
+
+    <record id="action_ngo_donors" model="ir.actions.act_window">
+        <field name="name">Donors</field>
+        <field name="res_model">res.partner</field>
+        <field name="view_mode">list,form</field>
+        <field name="domain">[('is_donor', '=', True)]</field>
+        <field name="context">{'default_is_donor': True}</field>
+        <field name="search_view_id" ref="view_partner_search_ngo_donor"/>
+        <field name="view_ids" eval="[
+            Command.clear(),
+            Command.create({'view_mode': 'list', 'view_id': ref('view_partner_list_ngo_donor')}),
+            Command.create({'view_mode': 'form', 'view_id': ref('base.view_partner_form')}),
+        ]"/>
+    </record>
+
+    <menuitem id="menu_ngo_donors" name="Donors" parent="menu_ngo_root"
+              action="action_ngo_donors" groups="ngo_grants.group_grant_viewer" sequence="5"/>
+</odoo>
