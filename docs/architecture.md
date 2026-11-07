@@ -169,8 +169,8 @@ Current baseline validation: amount must be greater than zero, end date may not 
 
 ### Security boundaries (must be expanded before real NGO usage)
 
-- The sample ACL gives **all internal Odoo users** read/create/write access to the sample grant model and denies unlink. This is **for learning only**, not an NGO data-access design.
-- Create named grant roles (e.g. viewer, manager, approver), record rules (e.g. per NGO/project/company), and explicit approval separation of duties before real use.
+- Current grant ACLs give Grant Viewers read access and Grant Managers create/read/write access; neither role can delete grants. Grant actions enforce the manager role server-side. Grants still have no company field or company isolation rules.
+- The [NGO-07 contract](design/ngo-07-grant-project-contract.md) defines the proposed project/funding company boundary and approval gates. Its funding roles and company controls require implementation and tests before real use.
 - Every new addon must define model access rights, validate authorization **server-side**, and test unauthorized actions.
 - Financial reporting and procurement need currency, company, fiscal period, exchange rate, and reconciliation decisions. Define these before writing totals.
 - Do not use `sudo()` to bypass access checks casually; log and review privileged changes.
@@ -254,8 +254,9 @@ Cross-review PRs across streams. Architecture and CI must not become one develop
 - **ADR-002:** use built-in Accounting/Purchase vs implement limited alternatives in Community?
 - **ADR-003:** donor, grant, program, project, budget hierarchy and currency conversions.
   Project/grant relationship: [NGO-03 design](design/ngo-03-project-grant-design.md) and
-  [ADR-0003](adr/0003-project-grant-allocation.md) (MVP defaults accepted by the requester;
-  awaiting team review; programs and FX remain open).
+  [ADR-0003](adr/0003-project-grant-allocation.md), consolidated in the
+  [NGO-07 contract](design/ngo-07-grant-project-contract.md) (MVP defaults
+  reconfirmed by the requester; final team sign-off pending; programs and FX remain open).
 - **ADR-004:** budget enforcement and concurrent expense approval reservation policy.
 - **ADR-005:** external audit reports and Excel export format.
 - **ADR-006:** production hosting, deployment, credential management, and recovery.
