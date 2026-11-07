@@ -26,7 +26,14 @@ class TestGrant(TransactionCase):
         )
 
     def _create_grant(self, **overrides):
-        values = {"name": "Test Grant", "donor_id": self.donor.id, "amount": 100.0}
+        values = {
+            "name": "Test Grant",
+            "donor_id": self.donor.id,
+            "amount": 100.0,
+            "agreement_reference": "TEST-AWARD",
+            "start_date": "2026-01-01",
+            "end_date": "2026-12-31",
+        }
         values.update(overrides)
         return self.env["ngo.grant"].create(values)
 
@@ -71,7 +78,14 @@ class TestGrant(TransactionCase):
     def test_manager_can_create_edit_activate_and_close(self):
         manager_grants = self.env["ngo.grant"].with_user(self.manager)
         grant = manager_grants.create(
-            {"name": "Manager Grant", "donor_id": self.donor.id, "amount": 50}
+            {
+                "name": "Manager Grant",
+                "donor_id": self.donor.id,
+                "amount": 50,
+                "agreement_reference": "MANAGER-AWARD",
+                "start_date": "2026-01-01",
+                "end_date": "2026-12-31",
+            }
         )
         grant.write({"name": "Updated Manager Grant"})
         grant.action_activate()

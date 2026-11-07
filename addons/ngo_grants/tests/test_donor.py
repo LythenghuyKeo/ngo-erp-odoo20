@@ -44,7 +44,14 @@ class TestDonor(TransactionCase):
         cls.contact_user = new_test_user(cls.env, login="contact_user", groups=contact_groups)
 
     def _grant_vals(self, donor, **overrides):
-        values = {"name": "Donor Grant", "donor_id": donor.id, "amount": 100.0}
+        values = {
+            "name": "Donor Grant",
+            "donor_id": donor.id,
+            "amount": 100.0,
+            "agreement_reference": "DONOR-AWARD",
+            "start_date": "2026-01-01",
+            "end_date": "2026-12-31",
+        }
         values.update(overrides)
         return values
 

@@ -157,15 +157,40 @@ res.partner (existing Odoo model, extended by ngo_grants)
 ngo.grant            │
   id                 │
   name               │
+  agreement_reference│
+  funding_terms      │
+  reporting_frequency│
   donor_id ──────────┘
   amount
   currency_id ─────────► res.currency
   start_date
   end_date
   state = draft / active / closed
+
+ir.attachment
+  res_model = ngo.grant
+  res_id → ngo.grant.id
+  raw (native binary storage)
 ```
 
-Current baseline validation: amount must be greater than zero, end date may not precede start date, workflow transitions must be valid, and a newly assigned grant donor must be an active, non-archived donor contact (`donor_id` is `ondelete="restrict"`, so archiving keeps existing grant references).
+Current validation: award amount must be finite and greater than zero, end date may not
+precede start date, workflow transitions must be valid, and a newly assigned grant donor
+must be an active, non-archived donor contact (`donor_id` is `ondelete="restrict"`).
+Agreement reference and both dates are required when entering active, including direct
+create/write. Incomplete drafts and unchanged legacy active/closed records remain usable.
+The existing amount/currency/date fields store the award terms; there are no duplicate
+agreement amount/date fields or invented reporting defaults.
+
+Supporting documents reuse `ir.attachment` linked directly to the grant. The document action
+checks grant read access; native attachment parent-write checks authorize upload/change/delete.
+An attachment read guard and download check require grant access even for legacy public/token
+files. New sharing requests and empty uploads are rejected, and existing documents cannot be
+detached from their original grant. Legacy scans can be replaced without editing their old
+sharing metadata; those flags no longer bypass grant access. Direct storage-column writes
+are rejected in favor of the native file replacement path, which maintains size/checksum.
+The download hook's narrow `sudo()` reads only the resource model to choose
+the authorization check; it never returns privileged file data. Other attachments retain
+native behavior. No mail dependency or new document model is introduced.
 
 ### Security boundaries (must be expanded before real NGO usage)
 
