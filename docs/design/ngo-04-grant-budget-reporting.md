@@ -5,9 +5,11 @@
 **Issue:** [NGO-04 / #4](https://github.com/LythenghuyKeo/ngo-erp-odoo20/issues/4)
 **Baseline:** `main` at `0e80a35db9e924cc6bbf300c407bc715ace0f50f`.
 **Builds on:** the NGO-03 project–grant allocation design in
-[PR #6](https://github.com/LythenghuyKeo/ngo-erp-odoo20/pull/6) and its implementation in
-[PR #7](https://github.com/LythenghuyKeo/ngo-erp-odoo20/pull/7). Both are still open, so
-everything here that depends on `ngo.project.grant.allocation` is a plan, not existing code.
+[PR #6](https://github.com/LythenghuyKeo/ngo-erp-odoo20/pull/6), which merged.
+The proposed implementation [PR #7](https://github.com/LythenghuyKeo/ngo-erp-odoo20/pull/7)
+closed without merging. The [NGO-07 data contract](ngo-07-grant-project-contract.md)
+consolidates that relationship and its current approval gates. Everything here
+that depends on `ngo.project.grant.allocation` remains a plan, not existing code.
 **Decision records:** refines ADR-002 (Accounting/Purchase reuse) and ADR-004 (budget
 enforcement and concurrent approvals) deferred in
 [architecture.md](../architecture.md#10-deferred-architecture-decisions-record-as-adrs).

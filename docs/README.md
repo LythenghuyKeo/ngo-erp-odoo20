@@ -22,6 +22,13 @@ Developer folder names under `docs/daily/` are the slug of `git config user.name
 (for example `Lythenghuy Keo` → `lythenghuy-keo`). Pass `--developer` to `scripts/devlog.py` to
 override it.
 
+## Grant and project contracts
+
+- [NGO-03 investigation](design/ngo-03-project-grant-design.md) — alternatives and Odoo reuse evidence.
+- [ADR-0003](adr/0003-project-grant-allocation.md) — project reuse and explicit allocation decision.
+- [NGO-07 data contract](design/ngo-07-grant-project-contract.md) — current relationship, identifier, company, retention and approval contract; awaiting final team sign-off.
+- [NGO-04 finance requirements](design/ngo-04-grant-budget-reporting.md) — downstream budgets and reporting; no allocation ORM implementation yet.
+
 ## Daily development log
 
 Generate it after writing code:
