@@ -1,6 +1,6 @@
 # NGO ERP — Odoo 20 Starter
 
-A **junior-friendly starter repository** for an NGO ERP on **Odoo 20 Community**, **PostgreSQL**, **Adminer**, **Docker Compose**, and **GitHub Actions**. The starter includes a small, installable `ngo_grants` module; it is **not** the full NGO ERP MVP.
+A **junior-friendly starter repository** for an NGO ERP on **Odoo 20 Community**, **PostgreSQL**, **Adminer**, **Docker Compose**, and **GitHub Actions**. The repository includes `ngo_grants` and `ngo_projects` for grants, an NGO project registry and grant allocations; it is **not** the full NGO ERP MVP.
 
 > Start here. For decisions, module boundaries, data flow, Clean Architecture mapping, security, and the feature roadmap, see [architecture.md](docs/architecture.md).
 
@@ -127,9 +127,39 @@ The Approval Audit section records the latest submit, approval, return and closu
 On upgrade, pre-workflow active/closed records are marked **Legacy Approval** without invented
 historical approval details and keep their existing editability. Copies start in Draft with
 cleared audit fields. See [NGO-10 design](docs/design/ngo-10-grant-approval.md) for the matrix,
-migration and limitations. Company isolation and expenditure enforcement remain future work.
+migration and limitations. Installing the optional NGO Projects addon adds company controls; expenditure enforcement remains future work.
 
 If the module is absent, check `docker compose logs odoo`, refresh the Apps list, and verify the addon path. The example module lives at `addons/ngo_grants`.
+
+### NGO Projects and grant allocations
+
+Install **NGO Projects** from Apps to add the registry and grant associations; this
+installs native Odoo Project as a dependency. Give users **NGO Project Viewer**,
+**NGO Project Manager**, or **Funding Approver** as appropriate. Viewers can read
+company-scoped NGO records. Managers maintain their assigned projects and prepare
+allocations; Funding Approvers approve, return or cancel allocations. The funding
+role does not grant project editing or grant approval, and no users get it automatically.
+Self-approval requires the preparer to hold both manager and funding roles.
+
+Create an NGO project with an explicit company and a code, unique within that
+company after trimming/uppercasing (including archived projects). Enter a manager,
+project dates and budget before preparing funding. Existing ordinary projects stay
+ordinary. Historical grants keep unassigned ownership until a Grant Manager selects
+the correct company; new grants receive their selected/current company. Unassigned
+legacy grants cannot be linked. Grant, project, donor, dates and allocation currency
+must be compatible; allocations use the common company currency.
+
+Use **Grant Allocations** to associate a grant/project pair and enter an amount and
+inclusive eligibility window. Approval requires an Active grant, an unarchived NGO
+project and available award/project capacity. Returns and cancellations require a
+reason and preserve every prior decision. Only never-decided Draft allocations may
+be deleted. Archive projects to preserve codes, associations, approvals and totals.
+Copies/templates require a new code and never carry allocations.
+
+**Project activation remains deferred** in this phase: NGO projects stay Draft even
+when funding is approved. Allocations represent funding ceilings, not cash balances
+or spending authority. Expense approvals, category budgets, commitments and FX are
+not implemented. See the [NGO-11 phased design](docs/design/ngo-11-project-registry.md).
 
 ## 3. Daily development commands
 
@@ -144,8 +174,8 @@ make ps                    # Inspect container status
 make logs                  # Follow Odoo logs
 make restart               # Restart Odoo after Python-only changes
 make upgrade               # Safely upgrade ngo_grants in ngo_dev
-make test                  # Install and test ngo_grants in ngo_test
-make test-update           # Rerun tests against an existing ngo_test database
+make test                  # Install and test both NGO addons in ngo_test
+make test-update           # Upgrade both NGO addons and rerun tests in ngo_test
 make down                  # Stop containers and preserve data volumes
 ```
 
@@ -172,11 +202,11 @@ CI enforces Ruff linting and formatting on pull requests and pushes to `main`. F
 
 ```bash
 docker compose run --rm odoo \
-  odoo -d ngo_test -i ngo_grants \
-  --test-tags /ngo_grants --stop-after-init --without-demo
+  odoo -d ngo_test -i ngo_grants,ngo_projects \
+  --test-tags /ngo_grants,/ngo_projects --stop-after-init --without-demo
 ```
 
-For subsequent test runs against existing `ngo_test`, use `-u ngo_grants` instead of `-i ngo_grants`. To get a clean installation test, drop only `ngo_test` first (through Adminer or PostgreSQL), **never** the development database.
+For subsequent test runs against existing `ngo_test`, use `-u ngo_grants,ngo_projects` instead of `-i ngo_grants,ngo_projects`. To get a clean installation test, drop only `ngo_test` first (through Adminer or PostgreSQL), **never** the development database.
 
 Static checks (if Python 3 is installed on your host):
 
@@ -224,8 +254,10 @@ Workflow: `.github/workflows/ci-cd.yml`
 2. Validate manifests, referenced XML, and access CSV files.
 3. Build the real Odoo 20 application image.
 4. Start PostgreSQL with Compose and wait for its health check.
-5. Install `ngo_grants` in disposable `ngo_ci` DB and run Odoo tests.
-6. Remove temporary containers and volumes.
+5. Install both NGO addons in a disposable database and run their Odoo tests.
+6. Inspect the pinned runtime source, rehearse installation on existing grants/projects,
+   upgrade both addons, and verify independent-transaction funding races.
+7. Remove temporary containers and volumes.
 
 **After a successful push to `main`:** build and publish the custom Odoo image to **GitHub Container Registry** using the repository's `GITHUB_TOKEN`, tagged `:main` and `:<commit SHA>`.
 
@@ -246,7 +278,7 @@ If the repository or package has restrictive organization permissions, adjust th
 - Production deployment or database migration.
 - Odoo module upgrade on an existing persistent database.
 - Backup/restore or disaster recovery.
-- Security audit, performance testing, full NGO RBAC, and multi-company isolation.
+- Production security audit, performance testing, and the remaining ERP workflows.
 
 ## 6. Troubleshooting
 

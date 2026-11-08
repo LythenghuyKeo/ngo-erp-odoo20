@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<odoo>
+    <record id="view_ngo_grant_form_projects" model="ir.ui.view">
+        <field name="name">ngo.grant.form.projects</field>
+        <field name="model">ngo.grant</field>
+        <field name="inherit_id" ref="ngo_grants.view_ngo_grant_form"/>
+        <field name="arch" type="xml">
+            <xpath expr="//sheet/group[1]" position="inside">
+                <field name="company_id" options="{'no_create': True}"/>
+            </xpath>
+            <xpath expr="//sheet/div[@name='button_box']" position="inside">
+                <button name="action_view_allocations" type="object"
+                        class="oe_stat_button" icon="fa-link"
+                        groups="ngo_projects.group_ngo_project_viewer">
+                    <span>Project Allocations</span>
+                </button>
+            </xpath>
+            <xpath expr="//sheet" position="inside">
+                <group string="Project Funding" groups="ngo_projects.group_ngo_project_viewer">
+                    <field name="ngo_allocated_amount" readonly="1"/>
+                    <field name="ngo_remaining_amount" readonly="1"/>
+                </group>
+                <group string="Project Allocations" groups="ngo_projects.group_ngo_project_viewer">
+                    <field name="allocation_ids" readonly="1" nolabel="1">
+                        <list create="false" edit="false" delete="false">
+                            <field name="project_id"/>
+                            <field name="amount"/>
+                            <field name="currency_id" column_invisible="True"/>
+                            <field name="date_start"/>
+                            <field name="date_end"/>
+                            <field name="state"/>
+                        </list>
+                    </field>
+                </group>
+            </xpath>
+        </field>
+    </record>
+</odoo>
