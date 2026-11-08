@@ -10,6 +10,17 @@ coordinate approval. This document does not authorize ORM implementation.
 [ADR-0003](../adr/0003-project-grant-allocation.md), and
 [NGO-04 finance requirements](ngo-04-grant-budget-reporting.md).
 
+## Current phased implementation amendment
+
+On 2026-11-08 the requester authorized [NGO-11](ngo-11-project-registry.md) to
+implement full allocations, keep historical grant companies unassigned until a
+manager assigns them before linking, and defer project activation. The requester
+also approved separate NGO Project Viewer/Manager and Funding Approver roles,
+with funding self-approval permitted for users holding that authority. This later
+instruction authorizes that implementation scope; it does not invent historical
+team sign-off or authorize a persistent migration. The original contract below
+remains the reference for the remaining lifecycle and finance work.
+
 ## 1. Decision and scope
 
 Retain one donor per grant. Extend native `project.project` through `_inherit`;

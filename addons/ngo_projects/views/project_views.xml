@@ -1,0 +1,109 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<odoo>
+    <record id="view_ngo_project_list" model="ir.ui.view">
+        <field name="name">ngo.project.list</field>
+        <field name="model">project.project</field>
+        <field name="priority">90</field>
+        <field name="arch" type="xml">
+            <list string="NGO Projects">
+                <field name="ngo_code"/>
+                <field name="name"/>
+                <field name="user_id"/>
+                <field name="company_id"/>
+                <field name="date_start"/>
+                <field name="date" string="End Date"/>
+                <field name="currency_id" column_invisible="True"/>
+                <field name="ngo_budget_amount"/>
+                <field name="ngo_funded_amount"/>
+                <field name="ngo_state"/>
+            </list>
+        </field>
+    </record>
+
+    <record id="view_ngo_project_form" model="ir.ui.view">
+        <field name="name">ngo.project.form</field>
+        <field name="model">project.project</field>
+        <field name="priority">90</field>
+        <field name="arch" type="xml">
+            <form string="NGO Project" delete="false">
+                <header>
+                    <field name="ngo_state" widget="statusbar" statusbar_visible="draft"/>
+                </header>
+                <sheet>
+                    <field name="is_ngo_project" invisible="1"/>
+                    <field name="active" invisible="1"/>
+                    <widget name="web_ribbon" title="Archived" bg_color="text-bg-danger"
+                            invisible="active"/>
+                    <div class="oe_button_box" name="button_box">
+                        <button name="action_view_allocations" type="object"
+                                class="oe_stat_button" icon="fa-link">
+                            <span>Grant Allocations</span>
+                        </button>
+                    </div>
+                    <div class="oe_title">
+                        <label for="name"/>
+                        <h1><field name="name" placeholder="Project name"/></h1>
+                    </div>
+                    <group>
+                        <group>
+                            <field name="ngo_code" required="1"/>
+                            <field name="company_id" required="1" readonly="allocation_ids"
+                                   groups="ngo_projects.group_ngo_project_viewer"
+                                   options="{'no_create': True}"/>
+                            <field name="user_id" options="{'no_create': True}"/>
+                            <field name="account_id" options="{'no_create': True}"/>
+                        </group>
+                        <group>
+                            <field name="date_start"/>
+                            <field name="date" string="End Date"/>
+                            <field name="currency_id" readonly="1"/>
+                            <field name="ngo_budget_amount"/>
+                            <field name="ngo_funded_amount" readonly="1"/>
+                            <field name="ngo_remaining_amount" readonly="1"/>
+                        </group>
+                    </group>
+                    <notebook>
+                        <page string="Description" name="description">
+                            <field name="description" nolabel="1"/>
+                        </page>
+                        <page string="Grant Allocations" name="allocations">
+                            <field name="allocation_ids" readonly="1">
+                                <list create="false" edit="false" delete="false">
+                                    <field name="grant_id"/>
+                                    <field name="amount"/>
+                                    <field name="currency_id" column_invisible="True"/>
+                                    <field name="date_start"/>
+                                    <field name="date_end"/>
+                                    <field name="state"/>
+                                </list>
+                            </field>
+                        </page>
+                    </notebook>
+                </sheet>
+            </form>
+        </field>
+    </record>
+
+    <record id="action_ngo_projects" model="ir.actions.act_window">
+        <field name="name">NGO Projects</field>
+        <field name="res_model">project.project</field>
+        <field name="view_mode">list,form</field>
+        <field name="domain">[('is_ngo_project', '=', True)]</field>
+        <field name="context">{'default_is_ngo_project': True}</field>
+    </record>
+    <record id="action_ngo_projects_list" model="ir.actions.act_window.view">
+        <field name="sequence">1</field>
+        <field name="view_mode">list</field>
+        <field name="view_id" ref="view_ngo_project_list"/>
+        <field name="act_window_id" ref="action_ngo_projects"/>
+    </record>
+    <record id="action_ngo_projects_form" model="ir.actions.act_window.view">
+        <field name="sequence">2</field>
+        <field name="view_mode">form</field>
+        <field name="view_id" ref="view_ngo_project_form"/>
+        <field name="act_window_id" ref="action_ngo_projects"/>
+    </record>
+    <menuitem id="menu_ngo_projects" name="Projects" parent="ngo_grants.menu_ngo_root"
+              action="action_ngo_projects" sequence="20"
+              groups="ngo_projects.group_ngo_project_viewer"/>
+</odoo>

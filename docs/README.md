@@ -66,3 +66,6 @@ branch with the actual diff against `origin/main` and fails if:
 
 - [NGO-10 grant approval lifecycle](design/ngo-10-grant-approval.md)
 - [NGO-10 implementation and validation](tasks/2026-11-08-ngo-10-grant-approval.md)
+
+- [NGO-11 project registry and full allocations](design/ngo-11-project-registry.md)
+- [NGO-11 implementation and verification](tasks/2026-11-08-ngo-11-project-registry.md)
