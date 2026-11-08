@@ -206,8 +206,21 @@ class TestFundingPermissions(FundingCase):
         company_donor = self.donor.copy(
             {"name": "Company B Donor", "is_donor": True, "company_id": self.company_b.id}
         )
+        # Both companies are readable, so rejection must come from the company
+        # invariant rather than the contact read boundary.
+        model = self._model("ngo.grant", self.grant_manager).with_context(
+            allowed_company_ids=[self.company_a.id, self.company_b.id]
+        )
         with self.assertRaises(ValidationError):
-            self._grant(active=False, donor_id=company_donor.id)
+            model.create(
+                {
+                    "name": "Mismatched company award",
+                    "amount": 100,
+                    "company_id": self.company_a.id,
+                    "currency_id": self.company_a.currency_id.id,
+                    "donor_id": company_donor.id,
+                }
+            )
 
     def test_donor_company_when_changed_to_conflict_rejects_existing_grants(self):
         grant = self._grant()

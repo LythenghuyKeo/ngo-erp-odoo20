@@ -65,7 +65,9 @@ reported as passing. Exact harnesses are `scripts/check_ngo_project_runtime.py`,
 
 Independent review identified first-link source identity races, native customer
 merge, native portal/sharing authorization and group-side manager-membership paths.
-Targeted fixes and regressions are being completed before final verification.
+The reviewer verified targeted code fixes for all four findings. Regression
+coverage now includes effective native defaults and ordinary-to-NGO conversion,
+with nine independent-transaction races. Runtime verification is still pending.
 
 [First CI run](https://github.com/LythenghuyKeo/ngo-erp-odoo20/actions/runs/42456244294)
 installed both addons and ran the suite, reporting 0 failures and 7 errors. The
@@ -75,3 +77,11 @@ redundant native analytic-company inverse write. These failures are recorded as
 failures; no runtime pass is claimed. Model/test fixes retain field security and
 native ordinary behavior. Upgrade/source/concurrency steps were skipped after the
 test-step failure and still require successful execution.
+
+[Second CI run](https://github.com/LythenghuyKeo/ngo-erp-odoo20/actions/runs/42474555884)
+reported 0 failures and 1 error out of 151 tests. The remaining fixture used a
+company-A-only context while attempting to verify a donor-company mismatch; the
+native contact access boundary correctly rejected company B before data validation.
+The test now grants the existing multi-company actor access to both companies,
+then asserts the cross-company integrity rule. This changes no application rights.
+The next run includes the final default/conversion fixes and regressions.

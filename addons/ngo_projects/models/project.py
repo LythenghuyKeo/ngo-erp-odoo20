@@ -109,6 +109,20 @@ class ProjectProject(models.Model):
                 if not company:
                     raise ValidationError(self.env._("NGO projects require an explicit company."))
                 values["company_id"] = company
+                # Resolve context/ir.default relations before validation and source
+                # synchronization; native defaults must not create unprotected links.
+                effective = self.default_get(
+                    [
+                        "partner_id",
+                        "account_id",
+                        "user_id",
+                        "date_start",
+                        "date",
+                        "ngo_budget_amount",
+                    ]
+                )
+                for field, value in effective.items():
+                    values.setdefault(field, value)
                 self._check_target_company(
                     company, values.get("account_id"), values.get("partner_id")
                 )
@@ -181,7 +195,7 @@ class ProjectProject(models.Model):
             self._check_ngo_editor()
         policy = self.env["ngo.funding.policy"]
         allocations = policy._lock_parents(
-            projects=current.ids,
+            projects=(self if target_ngo else current).ids,
             company_ids=[vals["company_id"]] if vals.get("company_id") else (),
             partner_ids=[vals["partner_id"]] if vals.get("partner_id") else (),
             account_ids=[vals["account_id"]] if vals.get("account_id") else (),
