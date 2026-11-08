@@ -110,7 +110,14 @@ Open http://localhost:8069/web/database/manager (or follow Odoo's initial setup 
 
 In Odoo, enable Developer Mode (Settings / Activate Developer Mode). Go to **Apps**, update the apps list if prompted, clear the default Apps filter if necessary, search for **NGO Grants**, and install it.
 
-Once installed, the **NGO ERP → Donors** and **NGO ERP → Grants** menus should appear. Give your user the **Grant Manager** role and Contacts **Creation** right, create an active donor under **Donors** (the grant form's Donor field can also create one), then create a test grant for that donor, activate it, and close it. Only active, non-archived donors can be newly assigned to grants.
+Once installed, the **NGO ERP → Donors** and **NGO ERP → Grants** menus should appear. Give your user the **Grant Manager** role and Contacts **Creation** right, create an active donor under **Donors** (the grant form's Donor field can also create one), then create a test grant for that donor. Enter a positive Award Amount, Agreement Reference and Agreement Start/End Dates before activation, then activate and close it. Only active, non-archived donors can be newly assigned to grants.
+
+The grant form also records Funding Terms and Reporting Frequency. Blank reporting frequency
+means it has not been recorded; **No Scheduled Reports** is an explicit agreement term. Use
+**Documents** to upload supporting files after saving a grant. Grant Viewers can read/download
+files; Grant Managers can upload, replace and remove them. Grant documents remain private,
+including legacy files previously marked public or token-shared. Incomplete drafts remain
+editable, and existing active/closed grants do not need agreement details backfilled on update.
 
 If the module is absent, check `docker compose logs odoo`, refresh the Apps list, and verify the addon path. The example module lives at `addons/ngo_grants`.
 

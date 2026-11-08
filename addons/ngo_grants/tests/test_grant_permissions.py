@@ -33,6 +33,9 @@ class TestGrantPermissions(TransactionCase):
             "start_date",
             "end_date",
             "state",
+            "agreement_reference",
+            "funding_terms",
+            "reporting_frequency",
         ]
 
     def _create_grant(self, state="draft"):
@@ -42,6 +45,9 @@ class TestGrantPermissions(TransactionCase):
                 "donor_id": self.donor.id,
                 "amount": 100,
                 "state": state,
+                "agreement_reference": "PERMISSION-AWARD",
+                "start_date": "2026-01-01",
+                "end_date": "2026-12-31",
             }
         )
 
