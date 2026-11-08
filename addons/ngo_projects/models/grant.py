@@ -57,6 +57,13 @@ class NgoGrant(models.Model):
         self = self.with_context(
             {k: v for k, v in self.env.context.items() if k != "default_allocation_ids"}
         )
+        donor_ids = {
+            v.get("donor_id", self.env.context.get("default_donor_id")) for v in values_list
+        }
+        self.env["ngo.funding.policy"]._lock(
+            company_ids={v["company_id"] for v in values_list},
+            partner_ids=donor_ids - {None, False},
+        )
         grants = super().create(values_list)
         grants._validate_funding_company()
         return grants
@@ -67,7 +74,11 @@ class NgoGrant(models.Model):
             raise AccessError(self.env._("Funding links and revisions use their own workflow."))
         relevant = {"amount", "donor_id", "currency_id", "company_id", "start_date", "end_date"}
         allocations = (
-            self.env["ngo.funding.policy"]._lock_parents(grants=self.ids)
+            self.env["ngo.funding.policy"]._lock_parents(
+                grants=self.ids,
+                company_ids=[vals["company_id"]] if vals.get("company_id") else (),
+                partner_ids=[vals["donor_id"]] if vals.get("donor_id") else (),
+            )
             if relevant.intersection(vals)
             else self.env["ngo.project.grant.allocation"]
         )

@@ -190,3 +190,46 @@ class TestNgoProject(FundingCase):
         self.assertEqual(project.company_id, self.company_a)
         self.assertEqual(account.company_id, self.company_a)
         self.assertEqual(customer.company_id, self.company_a)
+
+    def test_unassigned_unfunded_draft_when_admin_imports_remains_valid_but_uneditable_by_other_manager(
+        self,
+    ):
+        project = self.env["project.project"].create(
+            {
+                "name": "NGO11 Unassigned Draft",
+                "is_ngo_project": True,
+                "ngo_code": "UNASSIGNED",
+                "company_id": self.company_a.id,
+                "user_id": False,
+            }
+        )
+        self.assertFalse(project.user_id or project.date_start or project.date)
+        self.assertEqual(project.ngo_budget_amount, 0)
+        self.assertEqual(project.ngo_state, "draft")
+        with self.assertRaises(AccessError):
+            project.with_user(self.manager).write({"name": "Unassigned takeover"})
+
+    def test_ordinary_import_when_ngo_only_values_supplied_does_not_store_funding_identity(self):
+        project = self.env["project.project"].create(
+            {
+                "name": "NGO11 Ordinary Import",
+                "is_ngo_project": False,
+                "ngo_code": "NOT-A-REGISTRY-CODE",
+                "ngo_state": "active",
+                "ngo_budget_amount": 999,
+            }
+        )
+        self.assertFalse(project.is_ngo_project)
+        self.assertFalse(project.ngo_code)
+        self.assertEqual(project.ngo_budget_amount, 0)
+
+    def test_manager_group_when_removed_through_inverse_group_users_rejects_invalid_assignment(
+        self,
+    ):
+        project = self._project()
+        group = self.env.ref("ngo_projects.group_ngo_project_manager")
+        with self.assertRaises(ValidationError):
+            group.write({"user_ids": [(3, self.manager.id)]})
+        self.manager.invalidate_recordset()
+        self.assertTrue(self.manager.has_group("ngo_projects.group_ngo_project_manager"))
+        self.assertEqual(project.user_id, self.manager)

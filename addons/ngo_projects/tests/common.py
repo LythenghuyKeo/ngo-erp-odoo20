@@ -21,8 +21,8 @@ class FundingCase(TransactionCase):
                 "ngo_projects.group_ngo_project_manager,ngo_projects.group_funding_approver"
             ),
             "grant_manager": "ngo_grants.group_grant_approver,base.group_partner_manager",
-            "native_admin": "project.group_project_manager",
-            "employee": "base.group_user",
+            "native_admin": "project.group_project_manager,base.group_allow_export",
+            "employee": "base.group_user,base.group_allow_export",
         }
         for name, groups in roles.items():
             companies = cls.company_b if name == "manager_b" else cls.company_a

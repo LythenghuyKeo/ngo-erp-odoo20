@@ -54,7 +54,11 @@ NGO Viewer implies the existing Grant Viewer and native Project User roles, not
 Project Administrator or Grant Manager. Manager implies NGO Viewer; Funding
 Approver implies NGO Viewer only. Financial fields have NGO Viewer field groups. No finance data is tracked on
 native project chatter; allocation decisions use a dedicated restricted event model.
-No portal grants to allocation/history models. Test combined native and NGO roles.
+No portal grants to allocation/history models. NGO project/task tokens cannot be
+supplied or minted; conversion clears historical tokens. The native portal
+controller's token fallback must first pass original-user NGO read access, and the
+collaborator sharing check restores the original UID even when called from sudo.
+Ordinary Project/Task token behavior is preserved and covered by HTTP tests. Test combined native and NGO roles.
 
 ## Allocation lifecycle and audit
 
@@ -91,8 +95,13 @@ convenience data rather than the complete history.
 
 ## Parent updates and concurrency
 
-One shared private lock helper flushes, locks grants → projects → allocations,
-each ordered by ID, and updates parent revision counters with parameterized SQL.
+One shared private lock helper flushes and locks mutable source identity rows
+(company → contact → analytic account → assigned user), then grants → projects → allocations,
+each ordered by ID, and updates source/parent revision counters with parameterized
+SQL. Creation also participates before any inverse link exists; a company/donor/
+analytic/manager mutation cannot race a first association through an empty search.
+The conservative company-row synchronization serializes funding mutations in a
+company; finer-grained concurrency is a later optimization, not a weakened invariant.
 The update is necessary under Odoo repeatable-read isolation to force whole-request
 retry for stale sibling approvals. Invalidate caches after SQL; no model commits.
 Every allocation create/edit/decision/delete and relevant parent amount/date/
@@ -103,9 +112,11 @@ NGO Viewers and include archived-parent links.
 
 Freeze grant donor/currency after first allocation approval, and grant company
 once linked. Validate parent limits/date changes against all retained allocations.
-Guard donor merging, donor company changes, analytic account company changes and
+Guard donor/customer merging, donor company changes, analytic account company changes and
 company-currency changes so native dependency recomputation cannot alter funding
-identity. Freeze company currency while any allocation history exists. No mixed
+identity. Validate both user-side and group-side manager membership changes. Native
+analytic inverse skips redundant writes for NGO projects whose explicit relations
+were already validated; ordinary Project inverse behavior remains native. Freeze company currency while any allocation history exists. No mixed
 currency sums or silent conversion. Use Odoo currency rounding/comparison.
 
 ## Migration and verification

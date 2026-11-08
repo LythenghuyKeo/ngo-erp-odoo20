@@ -12,7 +12,7 @@ from uuid import uuid4
 
 def main(env):
     from odoo import api
-    from odoo.exceptions import UserError, ValidationError
+    from odoo.exceptions import AccessError, UserError, ValidationError
     from odoo.tests.common import new_test_user
     from psycopg2 import Error as DatabaseError
 
@@ -27,7 +27,9 @@ def main(env):
         env, login=f"race11_approver_{token}", groups="ngo_projects.group_funding_approver"
     )
     grant_manager = new_test_user(
-        env, login=f"race11_grant_{token}", groups="ngo_grants.group_grant_approver"
+        env,
+        login=f"race11_grant_{token}",
+        groups="ngo_grants.group_grant_approver,base.group_partner_manager",
     )
     donor = env["res.partner"].create({"name": "NGO11 Race Donor", "is_donor": True})
 
@@ -90,23 +92,93 @@ def main(env):
 
     registry = env.registry
 
-    def request(operation, allocation_id, user_id, barrier=None):
+    def request(operation, target, user_id, barrier=None):
         with registry.cursor() as cr:
             try:
                 cr.execute("SET LOCAL lock_timeout = '15s'")
                 cr.execute("SET LOCAL statement_timeout = '30s'")
-                worker_env = api.Environment(cr, user_id, {"allowed_company_ids": [company_id]})
-                row = worker_env["ngo.project.grant.allocation"].browse(allocation_id)
-                # Pin both repeatable-read snapshots before either request mutates a parent.
-                row.read(["state", "amount"])
-                row.grant_id.read(["amount", "state"])
-                row.project_id.read(["ngo_budget_amount"])
+                context = {"allowed_company_ids": [company_id]}
+                if isinstance(target, dict):
+                    context["allowed_company_ids"] = target.get("allowed_company_ids", [company_id])
+                worker_env = api.Environment(cr, user_id, context)
+                if operation in {"approve", "reduce"}:
+                    row = worker_env["ngo.project.grant.allocation"].browse(target)
+                    row.read(["state", "amount"])
+                    row.grant_id.read(["amount", "state"])
+                    row.project_id.read(["ngo_budget_amount"])
+                elif operation == "create_first_allocation":
+                    worker_env["ngo.grant"].browse(target["grant_id"]).read(
+                        ["company_id", "currency_id"]
+                    )
+                    worker_env["project.project"].browse(target["project_id"]).read(
+                        ["company_id", "currency_id"]
+                    )
+                elif operation == "change_company_currency":
+                    worker_env["res.company"].browse(target["company_id"]).read(["currency_id"])
+                elif operation in {"create_first_grant", "change_donor_company"}:
+                    worker_env["res.partner"].browse(target["donor_id"]).read(["company_id"])
+                elif operation in {"create_first_project", "change_analytic_company"}:
+                    worker_env["account.analytic.account"].browse(target["account_id"]).read(
+                        ["company_id"]
+                    )
+                else:
+                    raise RuntimeError(f"Unknown race operation: {operation}")
+                # Source reads pin both repeatable-read snapshots before mutation,
+                # including races where no linked child exists yet.
                 if barrier is not None:
                     barrier.wait(timeout=15)
                 if operation == "approve":
                     row.action_approve()
-                else:
+                elif operation == "reduce":
                     row.project_id.write({"ngo_budget_amount": 50})
+                elif operation == "create_first_allocation":
+                    worker_env["ngo.project.grant.allocation"].create(
+                        {
+                            "grant_id": target["grant_id"],
+                            "project_id": target["project_id"],
+                            "amount": 10,
+                            "date_start": "2026-02-01",
+                            "date_end": "2026-11-30",
+                        }
+                    )
+                elif operation == "change_company_currency":
+                    worker_env["res.company"].browse(target["company_id"]).write(
+                        {
+                            "currency_id": target["new_currency_id"],
+                        }
+                    )
+                elif operation == "create_first_grant":
+                    worker_env["ngo.grant"].create(
+                        {
+                            "name": "NGO11 First Grant Race",
+                            "donor_id": target["donor_id"],
+                            "company_id": company_id,
+                            "amount": 100,
+                        }
+                    )
+                elif operation == "change_donor_company":
+                    worker_env["res.partner"].browse(target["donor_id"]).write(
+                        {
+                            "company_id": target["new_company_id"],
+                        }
+                    )
+                elif operation == "create_first_project":
+                    worker_env["project.project"].create(
+                        {
+                            "name": "NGO11 First Project Race",
+                            "is_ngo_project": True,
+                            "ngo_code": target["code"],
+                            "user_id": user_id,
+                            "company_id": company_id,
+                            "account_id": target["account_id"],
+                        }
+                    )
+                elif operation == "change_analytic_company":
+                    worker_env["account.analytic.account"].browse(target["account_id"]).write(
+                        {
+                            "company_id": target["new_company_id"],
+                        }
+                    )
                 worker_env.flush_all()
                 cr.commit()
                 return "committed"
@@ -115,7 +187,7 @@ def main(env):
                 if exc.pgcode == "40001":
                     return "serialization_retry"
                 raise
-            except (UserError, ValidationError):
+            except (AccessError, UserError, ValidationError):
                 cr.rollback()
                 return "rejected"
 
@@ -130,7 +202,7 @@ def main(env):
         assert sorted(outcomes) == ["committed", "serialization_retry"], outcomes
         loser = outcomes.index("serialization_retry")
         assert request(*operations[loser]) == "rejected", (
-            "Fresh request bypassed capacity validation"
+            "Fresh request bypassed funding capacity or source-identity validation"
         )
         env.invalidate_all()
 
@@ -145,11 +217,163 @@ def main(env):
     reduction_project = project()
     fifth = allocation(grant(), reduction_project)
     reduction_case = [("approve", fifth.id, approver.id), ("reduce", fifth.id, manager.id)]
+    # First-link races need untouched source identities; existing links would make
+    # the source mutation fail before reaching the concurrency boundary.
+    alternate_currency = env.ref("base.EUR")
+    if alternate_currency == env.company.currency_id:
+        alternate_currency = env.ref("base.USD")
+    alternate_currency.active = True
+    source_company = env["res.company"].create(
+        {
+            "name": f"NGO11 Source Race {token}",
+            "currency_id": env.company.currency_id.id,
+        }
+    )
+    source_manager = new_test_user(
+        env,
+        login=f"race11_source_manager_{token}",
+        groups="ngo_projects.group_ngo_project_manager",
+        company_id=source_company.id,
+        company_ids=[(6, 0, source_company.ids)],
+    )
+    source_grant_manager = new_test_user(
+        env,
+        login=f"race11_source_grant_{token}",
+        groups="ngo_grants.group_grant_approver",
+        company_id=source_company.id,
+        company_ids=[(6, 0, source_company.ids)],
+    )
+    source_admin = new_test_user(
+        env,
+        login=f"race11_source_admin_{token}",
+        groups="base.group_system",
+        company_id=source_company.id,
+        company_ids=[(6, 0, source_company.ids)],
+    )
+    source_grant = (
+        env["ngo.grant"]
+        .with_user(source_grant_manager)
+        .with_context(
+            allowed_company_ids=source_company.ids,
+        )
+        .create(
+            {
+                "name": "NGO11 First Allocation Award",
+                "donor_id": donor.id,
+                "amount": 100,
+                "company_id": source_company.id,
+                "currency_id": source_company.currency_id.id,
+            }
+        )
+    )
+    source_project = (
+        env["project.project"]
+        .with_user(source_manager)
+        .with_context(
+            allowed_company_ids=source_company.ids,
+        )
+        .create(
+            {
+                "name": "NGO11 First Allocation Project",
+                "is_ngo_project": True,
+                "ngo_code": f"SOURCE-{token}",
+                "company_id": source_company.id,
+                "user_id": source_manager.id,
+                "date_start": "2026-01-01",
+                "date": "2026-12-31",
+            }
+        )
+    )
+    # Dates are needed for a draft association but the grant need not be active.
+    source_grant.write({"start_date": "2026-01-01", "end_date": "2026-12-31"})
+    first_link_case = [
+        (
+            "create_first_allocation",
+            {
+                "grant_id": source_grant.id,
+                "project_id": source_project.id,
+                "allowed_company_ids": source_company.ids,
+            },
+            source_manager.id,
+        ),
+        (
+            "change_company_currency",
+            {
+                "company_id": source_company.id,
+                "new_currency_id": alternate_currency.id,
+                "allowed_company_ids": source_company.ids,
+            },
+            source_admin.id,
+        ),
+    ]
+    other_company = env["res.company"].create(
+        {
+            "name": f"NGO11 Other Source Company {token}",
+            "currency_id": env.company.currency_id.id,
+        }
+    )
+    source_contact_manager = new_test_user(
+        env,
+        login=f"race11_contact_{token}",
+        groups="ngo_grants.group_grant_manager,base.group_partner_manager",
+        company_id=company_id,
+        company_ids=[(6, 0, [company_id, other_company.id])],
+    )
+    source_donor = env["res.partner"].create(
+        {
+            "name": "NGO11 First Grant Donor",
+            "is_donor": True,
+            "company_id": False,
+        }
+    )
+    donor_case = [
+        ("create_first_grant", {"donor_id": source_donor.id}, source_contact_manager.id),
+        (
+            "change_donor_company",
+            {
+                "donor_id": source_donor.id,
+                "new_company_id": other_company.id,
+                "allowed_company_ids": [company_id, other_company.id],
+            },
+            source_contact_manager.id,
+        ),
+    ]
+    plan = env["account.analytic.plan"].create({"name": "NGO11 Source Race Analytic Plan"})
+    shared_account = env["account.analytic.account"].create(
+        {
+            "name": "NGO11 First Project Account",
+            "plan_id": plan.id,
+            "company_id": False,
+        }
+    )
+    analytic_manager = new_test_user(
+        env,
+        login=f"race11_analytic_{token}",
+        groups="project.group_project_manager",
+        company_id=company_id,
+        company_ids=[(6, 0, [company_id, other_company.id])],
+    )
+    analytic_case = [
+        (
+            "create_first_project",
+            {"account_id": shared_account.id, "code": f"ACCOUNT-{token}"},
+            manager.id,
+        ),
+        (
+            "change_analytic_company",
+            {
+                "account_id": shared_account.id,
+                "new_company_id": other_company.id,
+                "allowed_company_ids": [company_id, other_company.id],
+            },
+            analytic_manager.id,
+        ),
+    ]
     env.flush_all()
     env.cr.commit()
 
     race(grant_case)
-    assert shared_grant.ngo_allocated_amount == 80
+    assert env["ngo.grant"].browse(shared_grant.id).ngo_allocated_amount == 80
     assert (first | second).filtered(lambda row: row.state == "approved").mapped("amount") == [80]
     # Start the next main snapshot after previous verification reads.
     env.cr.rollback()
@@ -164,8 +388,37 @@ def main(env):
         ("draft", 50),
     }
     env.cr.rollback()
+    race(first_link_case)
+    source_rows = env["ngo.project.grant.allocation"].search(
+        [("project_id", "=", source_project.id)]
+    )
+    if source_rows:
+        assert len(source_rows) == 1
+        assert source_rows.currency_id == source_company.currency_id == source_grant.currency_id
+    else:
+        assert source_company.currency_id == alternate_currency
+    env.cr.rollback()
+    race(donor_case)
+    donor_grants = env["ngo.grant"].search([("donor_id", "=", source_donor.id)])
+    assert not donor_grants or all(
+        not source_donor.company_id or row.company_id == source_donor.company_id
+        for row in donor_grants
+    )
+    env.cr.rollback()
+    race(analytic_case)
+    account_projects = env["project.project"].search(
+        [
+            ("is_ngo_project", "=", True),
+            ("account_id", "=", shared_account.id),
+        ]
+    )
+    assert not account_projects or all(
+        not shared_account.company_id or row.company_id == shared_account.company_id
+        for row in account_projects
+    )
+    env.cr.rollback()
     print(
-        "NGO11_CONCURRENCY_OK: shared-grant, shared-project and budget-reduction races preserved limits"
+        "NGO11_CONCURRENCY_OK: capacity races and first allocation/grant/project identity races preserved invariants"
     )
 
 

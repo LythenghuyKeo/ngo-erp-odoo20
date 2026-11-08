@@ -27,7 +27,7 @@ class ProjectProject(models.Model):
         copy=False,
         groups=NGO_VIEWER,
     )
-    ngo_budget_amount = fields.Monetary(currency_field="currency_id", groups=NGO_VIEWER)
+    ngo_budget_amount = fields.Monetary(currency_field="currency_id", groups=NGO_VIEWER, copy=False)
     allocation_ids = fields.One2many(
         "ngo.project.grant.allocation",
         "project_id",
@@ -57,6 +57,17 @@ class ProjectProject(models.Model):
             approved = project.allocation_ids.filtered(lambda a: a.state == "approved")
             project.ngo_funded_amount = sum(approved.mapped("amount"))
             project.ngo_remaining_amount = project.ngo_budget_amount - project.ngo_funded_amount
+
+    def _inverse_company_id(self):
+        ordinary = self.filtered(lambda project: not project.is_ngo_project)
+        super(ProjectProject, ordinary)._inverse_company_id()
+        # Native inverse writes analytic company even when unchanged, requiring
+        # unrelated analytic edit rights. NGO targets were explicitly validated;
+        # no analytic ownership mutation is needed, and shared accounts stay shared.
+        for project in self - ordinary:
+            project._check_target_company(
+                project.company_id.id, project.account_id.id, project.partner_id.id
+            )
 
     def _check_ngo_editor(self):
         if not self or self.env.su:
@@ -135,6 +146,22 @@ class ProjectProject(models.Model):
             }
         }
         self = self.with_context(clean_context)
+        ngo_values = [
+            v
+            for v in values_list
+            if v.get("is_ngo_project", self.env.context.get("default_is_ngo_project"))
+        ]
+        if ngo_values:
+            self.env["ngo.funding.policy"]._lock(
+                company_ids=[v["company_id"] for v in ngo_values],
+                partner_ids=[v["partner_id"] for v in ngo_values if v.get("partner_id")],
+                account_ids=[v["account_id"] for v in ngo_values if v.get("account_id")],
+                user_ids=[
+                    v.get("user_id", self.env.context.get("default_user_id", self.env.uid))
+                    for v in ngo_values
+                    if v.get("user_id", self.env.context.get("default_user_id", self.env.uid))
+                ],
+            )
         projects = super().create(values_list)
         ngo_projects = projects.filtered("is_ngo_project")
         ngo_projects._check_ngo_editor()
@@ -153,7 +180,13 @@ class ProjectProject(models.Model):
         if target_ngo:
             self._check_ngo_editor()
         policy = self.env["ngo.funding.policy"]
-        allocations = policy._lock_parents(projects=current.ids)
+        allocations = policy._lock_parents(
+            projects=current.ids,
+            company_ids=[vals["company_id"]] if vals.get("company_id") else (),
+            partner_ids=[vals["partner_id"]] if vals.get("partner_id") else (),
+            account_ids=[vals["account_id"]] if vals.get("account_id") else (),
+            user_ids=[vals["user_id"]] if vals.get("user_id") else (),
+        )
         old_companies = {p.id: p.company_id.id for p in current}
         if allocations and vals.get("is_ngo_project") is False:
             raise UserError(self.env._("Linked NGO projects cannot become ordinary projects."))
@@ -243,6 +276,9 @@ class ProjectProject(models.Model):
                 values.pop("ngo_funding_revision", None)
                 values["ngo_state"] = "draft"
                 values["is_ngo_project"] = True
+                values["ngo_budget_amount"] = default.get(
+                    "ngo_budget_amount", project.ngo_budget_amount
+                )
         return values_list
 
     def unlink(self):
