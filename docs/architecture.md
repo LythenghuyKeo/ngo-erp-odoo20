@@ -6,13 +6,13 @@
 
 ## 1. Goal and scope
 
-Develop an Odoo-based NGO ERP for grant and project oversight, expense approvals, procurement/financial tracking, and donor reporting. This starter implements **one illustrative grant registry**. The full MVP is a **planned backlog**, not implemented functionality.
+Develop an Odoo-based NGO ERP for grant and project oversight, expense approvals, procurement/financial tracking, and donor reporting. This repository implements **grant and NGO project registries with grant allocations**. The full MVP is a **planned backlog**, not implemented functionality.
 
 ### MVP capability roadmap
 
 | Area | Phase 1 intent | Proposed addon | Starter status |
 |---|---|---|---|
-| Grants & Projects | Donors, grants, projects, budgets, funding | `ngo_grants`, `ngo_projects` | **Example grant registry only** |
+| Grants & Projects | Donors, grants, projects, budgets, funding | `ngo_grants`, `ngo_projects` | **Grant/project registries and allocations; project activation deferred** |
 | Expense Requests & Approvals | Submit/validate/approve expenses, enforce budgets | `ngo_expenses` | Planned |
 | Procurement & Finance | Vendors, POs, vendor bills, project expense links | `ngo_procurement` | Planned |
 | Reporting | Budget vs actual, remaining funds, exports | `ngo_reporting` | Planned |
@@ -207,7 +207,9 @@ or allocation implementation exists in this addon.
   delete grants. Self-approval is allowed for a submitter holding the Approver role.
 - State/audit writes are protected, and reviewed terms are frozen outside Draft for
   new grants. Explicitly marked legacy active/closed rows retain baseline editability.
-  Grants still have no company field or company isolation rules.
+  With `ngo_projects` installed, grants have company ownership and company-scoped
+  access. Unassigned legacy grants remain readable under existing grant roles but
+  cannot be allocated until explicitly assigned.
 - The [NGO-07 contract](design/ngo-07-grant-project-contract.md) defines the proposed project/funding company boundary and approval gates. Its funding roles and company controls require implementation and tests before real use.
 - Every new addon must define model access rights, validate authorization **server-side**, and test unauthorized actions.
 - Financial reporting and procurement need currency, company, fiscal period, exchange rate, and reconciliation decisions. Define these before writing totals.
@@ -304,3 +306,29 @@ Cross-review PRs across streams. Architecture and CI must not become one develop
 - Odoo 20 [developer documentation](https://www.odoo.com/documentation/20.0/developer.html), [ORM](https://www.odoo.com/documentation/20.0/developer/reference/backend/orm.html), [testing](https://www.odoo.com/documentation/20.0/developer/reference/backend/testing.html), [module manifests](https://www.odoo.com/documentation/20.0/developer/reference/backend/module.html).
 - Official [Odoo Docker image](https://hub.docker.com/_/odoo) and [image source](https://github.com/odoo/docker).
 - Docker [Compose startup ordering and health checks](https://docs.docker.com/compose/how-tos/startup-order/).
+
+## NGO-11 implementation boundary
+
+The `ngo_projects` addon depends on native `project` and `ngo_grants`. It extends
+`project.project` with an NGO flag, company-unique code, budget and restricted
+funding totals while reusing native identity, dates, manager, company, currency
+and archival. Ordinary projects keep native behavior. NGO records require explicit
+NGO roles; no-group Odoo 20 access restrictions constrain native administrator,
+employee and portal permissions. Task access also respects the parent NGO boundary.
+
+`ngo.project.grant.allocation` is the only grant/project association, with a unique
+pair, amount, eligibility window and controlled Draft/Approved/Cancelled states.
+`ngo.project.grant.event` retains decision snapshots without publishing finance
+values into native chatter or follower notifications. Parent limits and identity
+changes are validated with the same grant → project → allocation locking/revision
+protocol as decisions. Independent-transaction tests exercise sibling approvals
+and concurrent budget reductions.
+
+This is a requester-authorized phased amendment to NGO-07: full allocations are
+included, historical grant companies remain unassigned until explicitly mapped,
+and project activation is deferred. All NGO projects remain Draft; no spending
+model or financial obligation reservation exists. Later obligation-bearing addons
+must integrate amendment/cancellation guards before using these allocation limits.
+See [NGO-11 design](design/ngo-11-project-registry.md) for roles, migration and
+scope, and its [task record](tasks/2026-11-08-ngo-11-project-registry.md) for actual
+verification results.
