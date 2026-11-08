@@ -2,7 +2,7 @@ from datetime import date
 from unittest import TestCase
 from unittest.mock import patch
 
-from odoo.exceptions import AccessError, ValidationError
+from odoo.exceptions import AccessError, UserError, ValidationError
 from odoo.tests import Form
 from odoo.tests.common import TransactionCase, new_test_user
 
@@ -36,6 +36,11 @@ class TestGrantAgreement(TransactionCase):
         cls.grants = cls.env["ngo.grant"]
         cls.attachments = cls.env["ir.attachment"]
         cls.donor = cls.env["res.partner"].create({"name": "Agreement Donor", "is_donor": True})
+        cls.approver = new_test_user(
+            cls.env,
+            login="test_grant_agreement_approver",
+            groups="ngo_grants.group_grant_approver",
+        )
         cls.manager = new_test_user(
             cls.env,
             login="agreement_manager",
@@ -111,24 +116,28 @@ class TestGrantAgreement(TransactionCase):
 
     def test_agreement_when_activation_complete_including_same_day_succeeds(self):
         grant = self._create_grant(start_date="2026-01-01", end_date="2026-01-01")
-        grant.action_activate()
+        grant.action_submit()
+        grant.with_user(self.approver).action_approve()
         self.assertEqual(grant.state, "active")
         grant.action_close()
         self.assertEqual(grant.state, "closed")
 
-    def test_agreement_when_activation_incomplete_rejects_action_and_direct_write(self):
+    def test_agreement_when_submission_incomplete_rejects_without_transition(self):
         for missing in ({"agreement_reference": "  "}, {"start_date": False}, {"end_date": False}):
             grant = self._create_grant(**missing)
-            for action in (grant.action_activate, lambda: grant.write({"state": "active"})):
-                with self.subTest(missing=missing), self.assertRaises(ValidationError):
-                    action()
-                self.assertEqual(grant.state, "draft")
-
-    def test_agreement_when_created_active_without_terms_rejects_direct_bypass(self):
-        for missing in ({"agreement_reference": False}, {"start_date": False}, {"end_date": False}):
             with self.subTest(missing=missing), self.assertRaises(ValidationError):
+                grant.action_submit()
+            self.assertEqual(grant.state, "draft")
+
+    def test_agreement_when_created_active_rejects_direct_bypass(self):
+        for missing in (
+            {},
+            {"agreement_reference": False},
+            {"start_date": False},
+            {"end_date": False},
+        ):
+            with self.subTest(missing=missing), self.assertRaises(UserError):
                 self._create_grant(state="active", **missing)
-        self.assertEqual(self._create_grant(state="active").state, "active")
 
     def test_agreement_when_amount_invalid_rejects_create_and_write(self):
         grant = self._create_grant()

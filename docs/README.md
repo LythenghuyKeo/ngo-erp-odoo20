@@ -63,3 +63,6 @@ branch with the actual diff against `origin/main` and fails if:
 - a changed code file is not mentioned in a changed daily log or task record;
 - a changed doc points to a repo path that does not exist;
 - a daily log's generated block lists a file the branch did not change.
+
+- [NGO-10 grant approval lifecycle](design/ngo-10-grant-approval.md)
+- [NGO-10 implementation and validation](tasks/2026-11-08-ngo-10-grant-approval.md)
