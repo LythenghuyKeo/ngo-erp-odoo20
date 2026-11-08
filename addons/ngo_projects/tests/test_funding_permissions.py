@@ -34,12 +34,13 @@ class TestFundingPermissions(FundingCase):
         self.assertEqual(project.name, "Authorized Rename")
 
     def test_project_when_native_roles_read_search_or_export_excludes_ngo_records(self):
-        project = self._project(privacy_visibility="portal")
+        project = self._project(privacy_visibility="followers")
         for user in (self.native_admin, self.employee, self.portal):
             denied = project.with_user(user)
             with self.subTest(user=user.login), self.assertRaises(AccessError):
                 denied.read(["name"])
-            with self.subTest(user=user.login), self.assertRaises(AccessError):
+            export_error = (AccessError, UserError) if user == self.portal else AccessError
+            with self.subTest(user=user.login), self.assertRaises(export_error):
                 denied.export_data(["name", "ngo_budget_amount"])
             visible = self.env["project.project"].with_user(user).search([("id", "=", project.id)])
             self.assertFalse(visible)
@@ -302,3 +303,71 @@ class TestFundingPermissions(FundingCase):
         with self.assertRaises(UserError):
             grant.write({"company_id": self.company_b.id})
         self.assertEqual(grant.company_id, self.company_a)
+
+    def test_customer_merge_when_destination_cross_company_rejects_native_fk_reassignment(self):
+        from odoo.tests.common import new_test_user
+
+        manager = new_test_user(
+            self.env,
+            login="ngo11_customer_merge_manager",
+            groups="ngo_projects.group_ngo_project_manager,base.group_partner_manager",
+            company_id=self.company_a.id,
+            company_ids=[(6, 0, [self.company_a.id, self.company_b.id])],
+        )
+        customer = self.env["res.partner"].create(
+            {
+                "name": "NGO11 Source Customer",
+                "company_id": self.company_a.id,
+            }
+        )
+        destination = self.env["res.partner"].create(
+            {
+                "name": "NGO11 Foreign Destination",
+                "company_id": self.company_b.id,
+            }
+        )
+        project = self._project(manager=manager, partner_id=customer.id)
+        wizard = (
+            self.env["base.partner.merge.automatic.wizard"]
+            .with_user(manager)
+            .with_context(allowed_company_ids=[self.company_a.id, self.company_b.id])
+        )
+        with TestCase.assertRaises(self, (ValidationError, UserError)):
+            wizard._merge((customer | destination).ids, dst_partner=destination, extra_checks=False)
+        project.invalidate_recordset()
+        self.assertTrue(customer.exists())
+        self.assertEqual(project.partner_id, customer)
+        self.assertEqual(project.company_id, self.company_a)
+
+    def test_customer_merge_when_shared_or_same_company_destination_preserves_project_owner(self):
+        from odoo.tests.common import new_test_user
+
+        manager = new_test_user(
+            self.env,
+            login="ngo11_allowed_customer_merge",
+            groups="ngo_projects.group_ngo_project_manager,base.group_partner_manager",
+            company_id=self.company_a.id,
+            company_ids=[(6, 0, self.company_a.ids)],
+        )
+        wizard = self.env["base.partner.merge.automatic.wizard"].with_user(manager)
+        for label, company_id in (("shared", False), ("same", self.company_a.id)):
+            customer = self.env["res.partner"].create(
+                {
+                    "name": f"NGO11 {label} source customer",
+                    "company_id": self.company_a.id,
+                }
+            )
+            destination = self.env["res.partner"].create(
+                {
+                    "name": f"NGO11 {label} destination",
+                    "company_id": company_id,
+                }
+            )
+            project = self._project(code=f"MERGE-{label}", manager=manager, partner_id=customer.id)
+            allocation = self._allocation(project=project, user=manager)
+            self._as_approver(allocation).action_approve()
+            wizard._merge((customer | destination).ids, dst_partner=destination, extra_checks=False)
+            project.invalidate_recordset()
+            self.assertFalse(customer.exists())
+            self.assertEqual(project.partner_id, destination)
+            self.assertEqual(project.company_id, self.company_a)

@@ -173,7 +173,7 @@ make tools                 # Add Adminer to the running services
 make ps                    # Inspect container status
 make logs                  # Follow Odoo logs
 make restart               # Restart Odoo after Python-only changes
-make upgrade               # Safely upgrade ngo_grants in ngo_dev
+make upgrade               # Safely upgrade installed NGO addons in ngo_dev
 make test                  # Install and test both NGO addons in ngo_test
 make test-update           # Upgrade both NGO addons and rerun tests in ngo_test
 make down                  # Stop containers and preserve data volumes

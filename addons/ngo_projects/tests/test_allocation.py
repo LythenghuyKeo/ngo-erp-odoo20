@@ -187,7 +187,7 @@ class TestAllocation(FundingCase):
         with self.assertRaises(ValidationError):
             self._as_approver(project_excess).action_approve()
         self.assertEqual(project.ngo_funded_amount, 100)
-        self.assertEqual(grant.ngo_allocated_amount, 100)
+        self.assertEqual(grant.with_user(self.viewer).ngo_allocated_amount, 100)
 
     def test_cofunding_when_two_grants_and_two_projects_stays_traceable_within_ceilings(self):
         first_grant, second_grant = self._grant(amount=100), self._grant(amount=100)
@@ -203,8 +203,8 @@ class TestAllocation(FundingCase):
         self._as_approver(allocations).action_approve()
         self.assertEqual(first_project.ngo_funded_amount, 100)
         self.assertEqual(second_project.ngo_funded_amount, 50)
-        self.assertEqual(first_grant.ngo_allocated_amount, 100)
-        self.assertEqual(second_grant.ngo_allocated_amount, 50)
+        self.assertEqual(first_grant.with_user(self.viewer).ngo_allocated_amount, 100)
+        self.assertEqual(second_grant.with_user(self.viewer).ngo_allocated_amount, 50)
 
     def test_batch_when_later_approval_exceeds_capacity_keeps_every_row_draft(self):
         grant = self._grant(amount=100)

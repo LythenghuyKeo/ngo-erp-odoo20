@@ -60,3 +60,18 @@ new addon installation, ownership/history verification, both-addon update/tests,
 and independent-transaction capacity races. These are configured checks, not yet
 reported as passing. Exact harnesses are `scripts/check_ngo_project_runtime.py`,
 `scripts/check_ngo_project_upgrade.py` and `scripts/check_ngo_project_concurrency.py`.
+
+## Review and first CI findings
+
+Independent review identified first-link source identity races, native customer
+merge, native portal/sharing authorization and group-side manager-membership paths.
+Targeted fixes and regressions are being completed before final verification.
+
+[First CI run](https://github.com/LythenghuyKeo/ngo-erp-odoo20/actions/runs/42456244294)
+installed both addons and ran the suite, reporting 0 failures and 7 errors. The
+errors concerned test-role reads of restricted grant totals, native export-denial
+exception type, native ordinary-copy reading a restricted extension field, and a
+redundant native analytic-company inverse write. These failures are recorded as
+failures; no runtime pass is claimed. Model/test fixes retain field security and
+native ordinary behavior. Upgrade/source/concurrency steps were skipped after the
+test-step failure and still require successful execution.
