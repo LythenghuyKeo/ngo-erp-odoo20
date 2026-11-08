@@ -16,7 +16,7 @@ audit fields reflect the actual actor/time, and old grants keep their identities
 | Inspect prerequisites and approve policy | Codex | Current main, requester decisions | Complete |
 | Review design | Review agent | `docs/design/ngo-10-grant-approval.md` | Complete; safeguards incorporated |
 | Implement lifecycle | Codex | domain, model, security, views, manifest, migration | Implemented |
-| Verify migration, transitions and permissions | Codex | tests and upgrade harness | Tests authored; pure matrix passes; Odoo blocked |
+| Verify migration, transitions and permissions | Codex | tests and upgrade harness | Fresh Odoo CI passed; actual upgrade/concurrency pending |
 | Documentation and final security/code review | Codex + review agent | All changed files | Complete; merge bypass fixed and verified |
 
 ## Environment
@@ -28,7 +28,7 @@ snapshot tree was verified against GitHub's main tree. The exact signed main com
 was restored from its GitHub payload/signature and its SHA verified before using it
 as the local shallow baseline.
 Docker daemon is unavailable and the Docker desktop application was not found.
-Runtime source verification and Odoo checks remain blocked. The remote baseline is
+Local runtime source verification and Odoo checks remain blocked. The remote baseline is
 main at 6b87daa8432f72598c40e78d76d02b2657b92f95 (merged NGO-09, PR #58).
 
 ## Implementation
@@ -131,10 +131,30 @@ can reassign grant donors without grant.write. Fixed by applying the shared
 reviewed-term guard before the merge. Added real-user regressions for submitted,
 active, closed, donor-flag-cleared, legacy and unchanged destination cases in
 `addons/ngo_grants/tests/test_donor.py`. The reviewer verified the focused fix and found no further actionable findings.
-Runtime checks remain blocked; this is a draft review candidate, not merge-ready.
+Fresh-install runtime tests subsequently passed in GitHub CI. Actual upgrade
+rehearsal and concurrency remain pending; the PR stays a draft review candidate.
 
 - `make devlog DATE=2026-11-08` — generated/refreshed the daily facts block.
 - `make quality RUFF=/private/tmp/ngo10-tools/bin/ruff` — passed after the reviewed
   merge fix, including `make docs-check` (15 code files, 2 task/daily records).
 - Final `git diff --check` — passed. Independent design, final code/security review
   and focused fix verification completed; no remaining actionable review findings.
+
+## GitHub CI evidence
+
+[Draft PR #59](https://github.com/LythenghuyKeo/ngo-erp-odoo20/pull/59) runs
+against the updated main baseline. [CI run](https://github.com/LythenghuyKeo/ngo-erp-odoo20/actions/runs/42452427618)
+passed docs/static checks, built the actual Odoo image and ran:
+
+```bash
+docker compose -f compose.yaml run --rm -T odoo \
+  odoo -d ngo_ci -i ngo_grants --test-tags /ngo_grants \
+  --stop-after-init --without-demo
+```
+
+The final Odoo test result was **0 failed, 0 errors out of 83 tests**. Logs confirm
+the lifecycle, legacy migration-function and donor-merge regressions executed.
+This verifies fresh installation and the ORM tests. It does not prove actual
+baseline schema upgrade/migration discovery or concurrency; those remain pending,
+as does direct inspection of the running container source. No image was published
+or deployment performed by this pull-request run.
