@@ -13,8 +13,8 @@ fae022ecdcf6c7bb1dc8b295d60d56daaba9c99a (merged NGO-10).
 | Inspect native Project and permissions | Explorer | Source evidence and protected entry paths | Complete; actual image verification in CI |
 | Review phased design | Review agent | Concrete models, company migration, roles and locks | Complete; clarifications incorporated |
 | Implement domain/models/security/views | Codex + explorer | Registry, allocations, company/parent guards | Implemented; runtime validation pending |
-| ORM/security/upgrade/concurrency tests | Test agent + Codex | Allowed and rejected cases in disposable DBs | Authored; CI execution pending |
-| Documentation and final review | Codex + reviewer | Accurate checks, full review, no actionable findings | Pending |
+| ORM/security/upgrade/concurrency tests | Test agent + Codex | Allowed and rejected cases in disposable DBs | Install/update passed; concurrency observer fix awaiting rerun |
+| Documentation and final review | Codex + reviewer | Accurate checks, full review, no actionable findings | Review complete; final runtime evidence pending |
 
 ## Environment and authorization
 
@@ -85,3 +85,20 @@ native contact access boundary correctly rejected company B before data validati
 The test now grants the existing multi-company actor access to both companies,
 then asserts the cross-company integrity rule. This changes no application rights.
 The next run includes the final default/conversion fixes and regressions.
+
+## Actual-image and upgrade verification
+
+[Third CI run](https://github.com/LythenghuyKeo/ngo-erp-odoo20/actions/runs/42474951831)
+passed the fresh-install suite (0 failures/errors out of 153 selected tests), pinned
+runtime source/API and repeatable-read inspection, installation over existing
+grants/ordinary projects, both-addon upgrade suite (0 failures/errors out of 151
+selected tests), and archived project/allocation/history verification. Exact
+runtime markers were NGO11_RUNTIME_SOURCE_OK, NGO11_UPGRADE_SEED_OK,
+NGO11_UPGRADE_VERIFY_OK and NGO11_UPDATE_CHECK_OK.
+
+Its concurrency step failed at the shell observer's committed-total assertion:
+request-level one-commit/one-serialization-retry and fresh-loser rejection had
+passed, but cache invalidation alone retained an old repeatable-read observation
+snapshot. The harness now ends that observation transaction before reading worker
+commits. Independent review verified this harness-only fix leaves all outcome,
+capacity and identity assertions intact; all nine cases must still pass in CI.

@@ -222,7 +222,16 @@ def main(env):
         assert request(*operations[loser]) == "rejected", (
             "Fresh request bypassed funding capacity or source-identity validation"
         )
+        # The shell's original cursor may already hold a repeatable-read snapshot
+        # from fixture/registry work. Cache invalidation alone cannot refresh that
+        # snapshot. Observe worker commits from a fresh validation transaction.
+        env.cr.rollback()
         env.invalidate_all()
+        print(
+            "NGO11_RACE_REQUESTS_OK: "
+            + "/".join(item[0] for item in operations)
+            + "; one commit, one serialization retry, fresh retry rejected"
+        )
 
     shared_grant = grant()
     first = allocation(shared_grant, project())
@@ -482,7 +491,8 @@ def main(env):
     env.cr.commit()
 
     race(grant_case)
-    assert env["ngo.grant"].browse(shared_grant.id).ngo_allocated_amount == 80
+    allocated = env["ngo.grant"].browse(shared_grant.id).ngo_allocated_amount
+    assert allocated == 80, ("shared grant committed total", allocated)
     assert (first | second).filtered(lambda row: row.state == "approved").mapped("amount") == [80]
     # Start the next main snapshot after previous verification reads.
     env.cr.rollback()
