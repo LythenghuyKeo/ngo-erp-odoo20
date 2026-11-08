@@ -10,11 +10,11 @@ fae022ecdcf6c7bb1dc8b295d60d56daaba9c99a (merged NGO-10).
 
 | Task | Owner | Acceptance | Status |
 |---|---|---|---|
-| Inspect native Project and permissions | Explorer | Source evidence and protected entry paths | Complete; actual image verification in CI |
+| Inspect native Project and permissions | Explorer | Source evidence and protected entry paths | Complete; actual pinned image verified in CI |
 | Review phased design | Review agent | Concrete models, company migration, roles and locks | Complete; clarifications incorporated |
-| Implement domain/models/security/views | Codex + explorer | Registry, allocations, company/parent guards | Implemented; runtime validation pending |
-| ORM/security/upgrade/concurrency tests | Test agent + Codex | Allowed and rejected cases in disposable DBs | Install/update passed; concurrency observer fix awaiting rerun |
-| Documentation and final review | Codex + reviewer | Accurate checks, full review, no actionable findings | Review complete; final runtime evidence pending |
+| Implement domain/models/security/views | Codex + explorer | Registry, allocations, company/parent guards | Complete; runtime validation passed |
+| ORM/security/upgrade/concurrency tests | Test agent + Codex | Allowed and rejected cases in disposable DBs | Complete; install/update and all nine races passed |
+| Documentation and final review | Codex + reviewer | Accurate checks, full review, no actionable findings | Complete; findings fixed and independently verified |
 
 ## Environment and authorization
 
@@ -57,8 +57,7 @@ than deleting allocations or reverting code alone.
 
 CI now runs both NGO addons, actual-image source inspection, baseline registry seed,
 new addon installation, ownership/history verification, both-addon update/tests,
-and independent-transaction capacity races. These are configured checks, not yet
-reported as passing. Exact harnesses are `scripts/check_ngo_project_runtime.py`,
+and independent-transaction capacity races. The earlier attempts and final passing evidence are recorded below. Exact harnesses are `scripts/check_ngo_project_runtime.py`,
 `scripts/check_ngo_project_upgrade.py` and `scripts/check_ngo_project_concurrency.py`.
 
 ## Review and first CI findings
@@ -67,7 +66,7 @@ Independent review identified first-link source identity races, native customer
 merge, native portal/sharing authorization and group-side manager-membership paths.
 The reviewer verified targeted code fixes for all four findings. Regression
 coverage now includes effective native defaults and ordinary-to-NGO conversion,
-with nine independent-transaction races. Runtime verification is still pending.
+with nine independent-transaction races. The final runtime outcome is recorded below.
 
 [First CI run](https://github.com/LythenghuyKeo/ngo-erp-odoo20/actions/runs/42456244294)
 installed both addons and ran the suite, reporting 0 failures and 7 errors. The
@@ -101,4 +100,35 @@ request-level one-commit/one-serialization-retry and fresh-loser rejection had
 passed, but cache invalidation alone retained an old repeatable-read observation
 snapshot. The harness now ends that observation transaction before reading worker
 commits. Independent review verified this harness-only fix leaves all outcome,
-capacity and identity assertions intact; all nine cases must still pass in CI.
+capacity and identity assertions intact; the complete subsequent run below verifies all nine cases.
+
+## Final verification and review
+
+[Passing CI run](https://github.com/LythenghuyKeo/ngo-erp-odoo20/actions/runs/42475499303)
+on application/harness commit 049f34dfb043a18c700979a5903e362e2ec24062 completed
+successfully. Fresh installation reported **0 failures/errors out of 153 selected
+tests**; the both-addon update reported **0 failures/errors out of 151 selected
+tests**. Native portal HTTP/token/collaborator regressions executed as part of the
+suite. These are runner totals, not a coverage measurement.
+
+Actual-image source/API and repeatable-read inspection, baseline seed → new addon
+installation → ownership/data/document verification, and archived funding/history
+retention after update all passed. The concurrency log contains **nine**
+NGO11_RACE_REQUESTS_OK markers and final NGO11_CONCURRENCY_OK: every race required
+one committed request, one serialization retry, a fresh rejected loser request,
+and preserved capacity/identity assertions. Cases cover shared grant/project
+ceilings, budget reduction, first allocation/company currency, first grant/donor,
+first explicit/default analytic project, and analytic/customer project conversion.
+
+Independent final code/security review and focused fix/regression/harness reviews
+completed with no remaining actionable findings. Final local commands
+`make devlog DATE=2026-11-08`,
+`make quality RUFF=/private/tmp/ngo10-tools/bin/ruff`,
+`git diff --check` and `git diff --cached --check` passed. Local Docker remains
+unavailable, so runtime evidence comes from the disposable GitHub CI environment.
+
+[PR #60](https://github.com/LythenghuyKeo/ngo-erp-odoo20/pull/60) contains the
+implementation and validation. Subsequent evidence-only documentation changes do
+not change the tested application or harnesses. No persistent database was altered,
+and no merge, image publish or deployment was performed. Project activation remains
+deferred exactly as requested.
