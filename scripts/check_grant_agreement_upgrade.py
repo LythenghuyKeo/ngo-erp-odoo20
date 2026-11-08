@@ -162,7 +162,7 @@ def verify(env):
     draft = env.ref("ngo09_upgrade_fixture.legacy_draft").with_user(manager)
     try:
         with env.cr.savepoint():
-            draft.action_activate()
+            draft.action_submit()
     except ValidationError:
         pass
     else:

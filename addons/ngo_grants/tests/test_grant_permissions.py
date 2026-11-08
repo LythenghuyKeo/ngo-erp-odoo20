@@ -19,6 +19,11 @@ class TestGrantPermissions(TransactionCase):
             login="permission_viewer",
             groups="base.group_user,ngo_grants.group_grant_viewer",
         )
+        cls.approver = new_test_user(
+            cls.env,
+            login="test_grant_permissions_approver",
+            groups="ngo_grants.group_grant_approver",
+        )
         cls.manager = new_test_user(
             cls.env,
             login="permission_manager",
@@ -39,17 +44,25 @@ class TestGrantPermissions(TransactionCase):
         ]
 
     def _create_grant(self, state="draft"):
-        return self.grants.with_user(self.manager).create(
+        grant = self.grants.with_user(self.manager).create(
             {
                 "name": "Permission Test Grant",
                 "donor_id": self.donor.id,
                 "amount": 100,
-                "state": state,
+                "state": "draft",
                 "agreement_reference": "PERMISSION-AWARD",
                 "start_date": "2026-01-01",
                 "end_date": "2026-12-31",
             }
         )
+
+        if state != "draft":
+            grant.action_submit()
+        if state in {"active", "closed"}:
+            grant.with_user(self.approver).action_approve()
+        if state == "closed":
+            grant.action_close()
+        return grant
 
     def _assert_denied_without_changes(self, operation):
         before = self.grants.search([]).read(self.snapshot_fields)
@@ -75,7 +88,7 @@ class TestGrantPermissions(TransactionCase):
                 self.assertEqual(user.has_group("ngo_grants.group_grant_manager"), manager)
 
     def test_grant_when_viewer_reads_each_state_returns_data(self):
-        for state in ("draft", "active", "closed"):
+        for state in ("draft", "submitted", "active", "closed"):
             grant = self._create_grant(state)
             with self.subTest(state=state):
                 grant.invalidate_recordset()
@@ -106,22 +119,33 @@ class TestGrantPermissions(TransactionCase):
                     self._assert_denied_without_changes(lambda: grant.with_user(user).write(values))
 
     def test_grant_when_any_role_unlinks_each_state_denies_without_deleting(self):
-        for state in ("draft", "active", "closed"):
+        for state in ("draft", "submitted", "active", "closed"):
             grant = self._create_grant(state)
             for user in (self.viewer, self.manager, self.no_role):
                 with self.subTest(state=state, user=user.login):
                     self._assert_denied_without_changes(grant.with_user(user).unlink)
 
     def test_grant_when_viewer_or_no_role_calls_actions_denies_without_changes(self):
-        for state in ("draft", "active", "closed"):
+        for state in ("draft", "submitted", "active", "closed"):
             grant = self._create_grant(state)
             for user in (self.viewer, self.no_role):
-                for action in ("action_activate", "action_close"):
+                for action in (
+                    "action_submit",
+                    "action_approve",
+                    "action_return",
+                    "action_activate",
+                    "action_close",
+                ):
                     with self.subTest(state=state, user=user.login, action=action):
                         self._assert_denied_without_changes(getattr(grant.with_user(user), action))
 
     def test_grants_when_viewer_or_no_role_calls_batch_actions_denies_without_changes(self):
-        for action, state in (("action_activate", "draft"), ("action_close", "active")):
+        for action, state in (
+            ("action_submit", "draft"),
+            ("action_approve", "submitted"),
+            ("action_return", "submitted"),
+            ("action_close", "active"),
+        ):
             grants = self._create_grant(state) | self._create_grant(state)
             for user in (self.viewer, self.no_role):
                 with self.subTest(user=user.login, action=action):
@@ -133,7 +157,8 @@ class TestGrantPermissions(TransactionCase):
         grant.write({"name": "Updated Grant", "amount": 250})
         grant.invalidate_recordset()
         self.assertEqual((grant.name, grant.amount), ("Updated Grant", 250))
-        grant.action_activate()
+        grant.action_submit()
+        grant.with_user(self.approver).action_approve()
         self.assertEqual(grant.state, "active")
         grant.action_close()
         self.assertEqual(grant.state, "closed")
@@ -141,8 +166,8 @@ class TestGrantPermissions(TransactionCase):
     def test_grant_when_manager_requests_invalid_transition_rejects_without_changes(self):
         for state, action in (
             ("draft", "action_close"),
-            ("active", "action_activate"),
-            ("closed", "action_activate"),
+            ("active", "action_submit"),
+            ("closed", "action_submit"),
             ("closed", "action_close"),
         ):
             grant = self._create_grant(state)

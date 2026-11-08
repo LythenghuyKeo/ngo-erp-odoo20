@@ -112,14 +112,14 @@ Browser ─┤ localhost:8069 (Odoo Web UI)   │
 - PostgreSQL health checks gate Odoo startup. Two named volumes keep database and Odoo filestore data when containers stop.
 - Adminer uses a Compose profile and is not launched unless `--profile tools` is supplied.
 
-## 4. Example use case: activate a grant
+## 4. Example use case: approve a grant
 
 ```text
-Odoo UI: grant form, Activate button
+Odoo UI: submitted grant form, Approve button (Grant Approver role)
     ↓
-Odoo model adapter: ngo.grant.action_activate()
+Odoo model adapter: ngo.grant.action_approve()
     ↓
-Pure domain policy: next_grant_state('draft', 'activate')
+Pure domain policy: next_grant_state('submitted', 'approve')
     ↓
 Returns 'active' or raises ValueError
     ↓
@@ -165,7 +165,7 @@ ngo.grant            │
   currency_id ─────────► res.currency
   start_date
   end_date
-  state = draft / active / closed
+  state = draft / submitted / active / closed
 
 ir.attachment
   res_model = ngo.grant
@@ -176,8 +176,9 @@ ir.attachment
 Current validation: award amount must be finite and greater than zero, end date may not
 precede start date, workflow transitions must be valid, and a newly assigned grant donor
 must be an active, non-archived donor contact (`donor_id` is `ondelete="restrict"`).
-Agreement reference and both dates are required when entering active, including direct
-create/write. Incomplete drafts and unchanged legacy active/closed records remain usable.
+Agreement reference and both dates are required on submission and approval. Direct
+create/write cannot set an approval state. Incomplete drafts and legacy active/closed
+records remain usable.
 The existing amount/currency/date fields store the award terms; there are no duplicate
 agreement amount/date fields or invented reporting defaults.
 
@@ -192,9 +193,21 @@ The download hook's narrow `sudo()` reads only the resource model to choose
 the authorization check; it never returns privileged file data. Other attachments retain
 native behavior. No mail dependency or new document model is introduced.
 
+The [NGO-10 lifecycle design](design/ngo-10-grant-approval.md) defines
+Draft → Submitted → Active → Closed and Submitted → Draft on return. Submission
+and approval require the NGO-09 agreement reference and dates. Each action stores
+the latest actor/time; these fields are not a full event-history ledger. Draft,
+Submitted and Closed are ineligible for future spending authorization. No expense
+or allocation implementation exists in this addon.
+
 ### Security boundaries (must be expanded before real NGO usage)
 
-- Current grant ACLs give Grant Viewers read access and Grant Managers create/read/write access; neither role can delete grants. Grant actions enforce the manager role server-side. Grants still have no company field or company isolation rules.
+- Grant Viewers can read; Grant Managers can create/read/write and submit/close.
+  Grant Approvers inherit manager rights and alone can approve/return. No role can
+  delete grants. Self-approval is allowed for a submitter holding the Approver role.
+- State/audit writes are protected, and reviewed terms are frozen outside Draft for
+  new grants. Explicitly marked legacy active/closed rows retain baseline editability.
+  Grants still have no company field or company isolation rules.
 - The [NGO-07 contract](design/ngo-07-grant-project-contract.md) defines the proposed project/funding company boundary and approval gates. Its funding roles and company controls require implementation and tests before real use.
 - Every new addon must define model access rights, validate authorization **server-side**, and test unauthorized actions.
 - Financial reporting and procurement need currency, company, fiscal period, exchange rate, and reconciliation decisions. Define these before writing totals.
