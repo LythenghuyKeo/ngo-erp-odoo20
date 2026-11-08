@@ -117,9 +117,17 @@ def main(env):
                     worker_env["res.company"].browse(target["company_id"]).read(["currency_id"])
                 elif operation in {"create_first_grant", "change_donor_company"}:
                     worker_env["res.partner"].browse(target["donor_id"]).read(["company_id"])
-                elif operation in {"create_first_project", "change_analytic_company"}:
+                elif operation in {
+                    "create_first_project",
+                    "create_first_project_defaults",
+                    "change_analytic_company",
+                }:
                     worker_env["account.analytic.account"].browse(target["account_id"]).read(
                         ["company_id"]
+                    )
+                elif operation in {"convert_analytic_project", "convert_customer_project"}:
+                    worker_env["project.project"].browse(target["project_id"]).read(
+                        ["name", "company_id", "account_id", "partner_id"]
                     )
                 else:
                     raise RuntimeError(f"Unknown race operation: {operation}")
@@ -162,15 +170,25 @@ def main(env):
                             "company_id": target["new_company_id"],
                         }
                     )
-                elif operation == "create_first_project":
-                    worker_env["project.project"].create(
+                elif operation in {"create_first_project", "create_first_project_defaults"}:
+                    model = worker_env["project.project"]
+                    values = {
+                        "name": "NGO11 First Project Race",
+                        "is_ngo_project": True,
+                        "ngo_code": target["code"],
+                        "user_id": user_id,
+                        "company_id": company_id,
+                    }
+                    if operation == "create_first_project_defaults":
+                        model = model.with_context(default_account_id=target["account_id"])
+                    else:
+                        values["account_id"] = target["account_id"]
+                    model.create(values)
+                elif operation in {"convert_analytic_project", "convert_customer_project"}:
+                    worker_env["project.project"].browse(target["project_id"]).write(
                         {
-                            "name": "NGO11 First Project Race",
                             "is_ngo_project": True,
                             "ngo_code": target["code"],
-                            "user_id": user_id,
-                            "company_id": company_id,
-                            "account_id": target["account_id"],
                         }
                     )
                 elif operation == "change_analytic_company":
@@ -369,6 +387,97 @@ def main(env):
             analytic_manager.id,
         ),
     ]
+    default_account = env["account.analytic.account"].create(
+        {
+            "name": "NGO11 First Default Project Account",
+            "plan_id": plan.id,
+            "company_id": False,
+        }
+    )
+    default_account_case = [
+        (
+            "create_first_project_defaults",
+            {"account_id": default_account.id, "code": f"DEFAULT-ACCOUNT-{token}"},
+            manager.id,
+        ),
+        (
+            "change_analytic_company",
+            {
+                "account_id": default_account.id,
+                "new_company_id": other_company.id,
+                "allowed_company_ids": [company_id, other_company.id],
+            },
+            analytic_manager.id,
+        ),
+    ]
+    conversion_manager = new_test_user(
+        env,
+        login=f"race11_conversion_{token}",
+        groups="ngo_projects.group_ngo_project_manager,project.group_project_manager",
+        company_id=company_id,
+        company_ids=[(6, 0, [company_id])],
+    )
+    conversion_account = env["account.analytic.account"].create(
+        {
+            "name": "NGO11 Conversion Account",
+            "plan_id": plan.id,
+            "company_id": False,
+        }
+    )
+    ordinary_analytic = env["project.project"].create(
+        {
+            "name": "NGO11 Ordinary Analytic Conversion",
+            "company_id": company_id,
+            "account_id": conversion_account.id,
+            "user_id": conversion_manager.id,
+        }
+    )
+    analytic_conversion_case = [
+        (
+            "convert_analytic_project",
+            {"project_id": ordinary_analytic.id, "code": f"CONVERT-ACCOUNT-{token}"},
+            conversion_manager.id,
+        ),
+        (
+            "change_analytic_company",
+            {
+                "account_id": conversion_account.id,
+                "new_company_id": other_company.id,
+                "allowed_company_ids": [company_id, other_company.id],
+            },
+            analytic_manager.id,
+        ),
+    ]
+    conversion_customer = env["res.partner"].create(
+        {
+            "name": "NGO11 Conversion Customer",
+            "company_id": False,
+        }
+    )
+    ordinary_customer = env["project.project"].create(
+        {
+            "name": "NGO11 Ordinary Customer Conversion",
+            "company_id": company_id,
+            "partner_id": conversion_customer.id,
+            "user_id": conversion_manager.id,
+        }
+    )
+    customer_conversion_case = [
+        (
+            "convert_customer_project",
+            {"project_id": ordinary_customer.id, "code": f"CONVERT-CUSTOMER-{token}"},
+            conversion_manager.id,
+        ),
+        (
+            "change_donor_company",
+            {
+                "donor_id": conversion_customer.id,
+                "new_company_id": other_company.id,
+                "allowed_company_ids": [company_id, other_company.id],
+            },
+            source_contact_manager.id,
+        ),
+    ]
     env.flush_all()
     env.cr.commit()
 
@@ -416,6 +525,34 @@ def main(env):
         not shared_account.company_id or row.company_id == shared_account.company_id
         for row in account_projects
     )
+    env.cr.rollback()
+    race(default_account_case)
+    default_projects = env["project.project"].search(
+        [
+            ("is_ngo_project", "=", True),
+            ("account_id", "=", default_account.id),
+        ]
+    )
+    assert not default_projects or all(
+        not default_account.company_id or row.company_id == default_account.company_id
+        for row in default_projects
+    )
+    env.cr.rollback()
+    race(analytic_conversion_case)
+    if ordinary_analytic.is_ngo_project:
+        assert ordinary_analytic.company_id.id == company_id
+        assert (
+            not conversion_account.company_id
+            or conversion_account.company_id == ordinary_analytic.company_id
+        )
+    env.cr.rollback()
+    race(customer_conversion_case)
+    if ordinary_customer.is_ngo_project:
+        assert ordinary_customer.company_id.id == company_id
+        assert (
+            not conversion_customer.company_id
+            or conversion_customer.company_id == ordinary_customer.company_id
+        )
     env.cr.rollback()
     print(
         "NGO11_CONCURRENCY_OK: capacity races and first allocation/grant/project identity races preserved invariants"

@@ -52,6 +52,8 @@ class NgoGrant(models.Model):
             if not company:
                 raise ValidationError(self.env._("New grants require an explicit company."))
             values["company_id"] = company
+            if "donor_id" not in values:
+                values["donor_id"] = self.default_get(["donor_id"]).get("donor_id")
             values["ngo_funding_revision"] = 0
             values_list.append(values)
         self = self.with_context(

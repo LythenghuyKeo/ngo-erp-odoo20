@@ -233,3 +233,65 @@ class TestNgoProject(FundingCase):
         self.manager.invalidate_recordset()
         self.assertTrue(self.manager.has_group("ngo_projects.group_ngo_project_manager"))
         self.assertEqual(project.user_id, self.manager)
+
+    def test_context_relations_when_foreign_company_defaults_supplied_reject_before_create(self):
+        plan = self.env["account.analytic.plan"].create({"name": "NGO11 Default Company Plan"})
+        account = self.env["account.analytic.account"].create(
+            {
+                "name": "NGO11 Foreign Default Account",
+                "company_id": self.company_b.id,
+                "plan_id": plan.id,
+            }
+        )
+        customer = self.env["res.partner"].create(
+            {
+                "name": "NGO11 Foreign Default Customer",
+                "company_id": self.company_b.id,
+            }
+        )
+        model = self._model("project.project", self.preparer_approver).with_context(
+            allowed_company_ids=[self.company_a.id, self.company_b.id]
+        )
+        for field, record in (("account_id", account), ("partner_id", customer)):
+            with self.subTest(field=field), self.assertRaises(ValidationError):
+                model.with_context(**{f"default_{field}": record.id}).create(
+                    {
+                        "name": "NGO11 Context Relation",
+                        "is_ngo_project": True,
+                        "ngo_code": f"DEFAULT-{field}",
+                        "company_id": self.company_a.id,
+                        "user_id": self.preparer_approver.id,
+                    }
+                )
+
+    def test_context_relations_when_shared_defaults_supplied_preserves_explicit_project_company(
+        self,
+    ):
+        plan = self.env["account.analytic.plan"].create({"name": "NGO11 Shared Default Plan"})
+        account = self.env["account.analytic.account"].create(
+            {
+                "name": "NGO11 Shared Default Account",
+                "company_id": False,
+                "plan_id": plan.id,
+            }
+        )
+        customer = self.env["res.partner"].create({"name": "NGO11 Shared Default Customer"})
+        project = (
+            self._model("project.project", self.manager)
+            .with_context(
+                default_account_id=account.id,
+                default_partner_id=customer.id,
+            )
+            .create(
+                {
+                    "name": "NGO11 Shared Context Project",
+                    "is_ngo_project": True,
+                    "ngo_code": "SHARED-DEFAULTS",
+                    "company_id": self.company_a.id,
+                    "user_id": self.manager.id,
+                }
+            )
+        )
+        self.assertEqual(project.account_id, account)
+        self.assertEqual(project.partner_id, customer)
+        self.assertEqual(project.company_id, self.company_a)
