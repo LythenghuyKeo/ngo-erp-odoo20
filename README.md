@@ -110,7 +110,7 @@ Open http://localhost:8069/web/database/manager (or follow Odoo's initial setup 
 
 In Odoo, enable Developer Mode (Settings / Activate Developer Mode). Go to **Apps**, update the apps list if prompted, clear the default Apps filter if necessary, search for **NGO Grants**, and install it.
 
-Once installed, the **NGO ERP → Donors** and **NGO ERP → Grants** menus should appear. Give your user the **Grant Manager** role and Contacts **Creation** right, create an active donor under **Donors** (the grant form's Donor field can also create one), then create a test grant for that donor. Enter a positive Award Amount, Agreement Reference and Agreement Start/End Dates before activation, then activate and close it. Only active, non-archived donors can be newly assigned to grants.
+Once installed, the **NGO ERP → Donors** and **NGO ERP → Grants** menus should appear. Give your user the **Grant Manager** role and Contacts **Creation** right, create an active donor under **Donors** (the grant form's Donor field can also create one), then create a test grant for that donor. Enter a positive Award Amount, Agreement Reference and Agreement Start/End Dates before submission. Use **Submit for Approval**, then have a user with the separate **Grant Approver** role select **Approve**. The grant becomes Active and a Grant Manager can close it. Only active, non-archived donors can be newly assigned to grants.
 
 The grant form also records Funding Terms and Reporting Frequency. Blank reporting frequency
 means it has not been recorded; **No Scheduled Reports** is an explicit agreement term. Use
@@ -118,6 +118,16 @@ means it has not been recorded; **No Scheduled Reports** is an explicit agreemen
 files; Grant Managers can upload, replace and remove them. Grant documents remain private,
 including legacy files previously marked public or token-shared. Incomplete drafts remain
 editable, and existing active/closed grants do not need agreement details backfilled on update.
+
+New grants follow **Draft → Submitted → Active → Closed**. Approvers can return submitted
+records to Draft for amendments; reviewed terms are frozen outside Draft. Grant Approvers
+inherit manager rights, but managers do not automatically gain approval authority. Self-approval
+is allowed when the submitter also has the Approver role. Direct state/audit writes are blocked.
+The Approval Audit section records the latest submit, approval, return and closure actor/time.
+On upgrade, pre-workflow active/closed records are marked **Legacy Approval** without invented
+historical approval details and keep their existing editability. Copies start in Draft with
+cleared audit fields. See [NGO-10 design](docs/design/ngo-10-grant-approval.md) for the matrix,
+migration and limitations. Company isolation and expenditure enforcement remain future work.
 
 If the module is absent, check `docker compose logs odoo`, refresh the Apps list, and verify the addon path. The example module lives at `addons/ngo_grants`.
 

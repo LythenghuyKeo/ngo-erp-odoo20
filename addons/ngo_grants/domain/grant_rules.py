@@ -25,7 +25,12 @@ def validate_agreement(
 
 
 def next_grant_state(current: str, action: str) -> str:
-    allowed = {("draft", "activate"): "active", ("active", "close"): "closed"}
+    allowed = {
+        ("draft", "submit"): "submitted",
+        ("submitted", "approve"): "active",
+        ("submitted", "return"): "draft",
+        ("active", "close"): "closed",
+    }
     try:
         return allowed[(current, action)]
     except KeyError as exc:
