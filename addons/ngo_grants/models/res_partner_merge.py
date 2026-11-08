@@ -14,6 +14,15 @@ class BasePartnerMergeAutomaticWizard(models.TransientModel):
         partners = self.env["res.partner"].browse(partner_ids).exists()
         if partners.sudo().filtered("is_donor"):
             partners._check_donor_manager_access()
+        sources = partners - dst_partner if dst_partner else partners
+        # Native merge rewrites foreign keys without calling grant.write(). Only this
+        # invariant check reads grants with sudo: even a contact no longer flagged as
+        # donor may have reviewed grants. No privileged records or totals are returned.
+        self.env["ngo.grant"].sudo().search(
+            [
+                ("donor_id", "in", sources.ids),
+            ]
+        )._check_reviewed_terms_editable()
         return super()._merge(partner_ids, dst_partner=dst_partner, extra_checks=extra_checks)
 
     def _update_values(self, src_partners, dst_partner):

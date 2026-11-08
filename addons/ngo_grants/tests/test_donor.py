@@ -1,10 +1,11 @@
 import psycopg2
-from odoo.exceptions import AccessError, ValidationError
+from odoo.exceptions import AccessError, UserError, ValidationError
 from odoo.tests import Form
 from odoo.tests.common import TransactionCase, new_test_user
 from odoo.tools import mute_logger
 
 from ..domain.donor_rules import check_donor_eligibility, duplicate_match_pattern
+from ..models.grant import NgoGrant
 
 
 class TestDonorRules(TransactionCase):
@@ -31,6 +32,11 @@ class TestDonor(TransactionCase):
             {"name": "Global Health Fund", "is_donor": True, "donor_type": "foundation"}
         )
         contact_groups = "base.group_user,base.group_partner_manager"
+        cls.approver = new_test_user(
+            cls.env,
+            login="test_donor_approver",
+            groups="ngo_grants.group_grant_approver",
+        )
         cls.manager = new_test_user(
             cls.env,
             login="donor_manager",
@@ -128,7 +134,8 @@ class TestDonor(TransactionCase):
         grant.invalidate_recordset()
         self.assertEqual(grant.donor_id, self.donor)
         grant.write({"name": "Renamed Grant", "donor_id": self.donor.id})
-        grant.action_activate()
+        grant.action_submit()
+        grant.with_user(self.approver).action_approve()
         self.assertEqual(grant.state, "active")
 
     @mute_logger("odoo.sql_db")
@@ -239,3 +246,44 @@ class TestDonor(TransactionCase):
         with self.assertRaises(AccessError):
             self._merge(self.viewer, self.donor | contact, contact)
         self.assertTrue(self.donor.exists())
+
+    def test_merge_when_source_has_reviewed_grant_rejects_without_moving_donor(self):
+        contact = self.Partner.create({"name": "Merge Destination"})
+        grant = self.env["ngo.grant"].with_user(self.manager).create(self._grant_vals(self.donor))
+        grant.action_submit()
+        for state in ("submitted", "active", "closed"):
+            if state == "active":
+                grant.with_user(self.approver).action_approve()
+            elif state == "closed":
+                grant.action_close()
+            with self.subTest(state=state), self.assertRaises(UserError):
+                self._merge(self.manager, self.donor | contact, contact)
+            self.assertTrue(self.donor.exists())
+            self.assertEqual(grant.donor_id, self.donor)
+            self.assertEqual(grant.state, state)
+
+    def test_merge_when_source_donor_flag_removed_still_protects_reviewed_grant(self):
+        contact = self.Partner.create({"name": "Merge Destination"})
+        grant = self.env["ngo.grant"].with_user(self.manager).create(self._grant_vals(self.donor))
+        grant.action_submit()
+        self.donor.with_user(self.manager).write({"is_donor": False})
+        with self.assertRaises(UserError):
+            self._merge(self.contact_user, self.donor | contact, contact)
+        self.assertEqual(grant.donor_id, self.donor)
+
+    def test_merge_when_legacy_source_grant_keeps_baseline_editability(self):
+        contact = self.Partner.create({"name": "Legacy Merge Destination"})
+        grant = self.env["ngo.grant"].with_user(self.manager).create(self._grant_vals(self.donor))
+        super(NgoGrant, grant).write({"state": "active", "legacy_approval": True})
+        self._merge(self.manager, self.donor | contact, contact)
+        self.assertEqual(grant.donor_id, contact)
+        self.assertTrue(grant.legacy_approval)
+
+    def test_merge_when_reviewed_donor_is_destination_keeps_approved_identity(self):
+        contact = self.Partner.create({"name": "Merge Source"})
+        grant = self.env["ngo.grant"].with_user(self.manager).create(self._grant_vals(self.donor))
+        grant.action_submit()
+        grant.with_user(self.approver).action_approve()
+        self._merge(self.manager, self.donor | contact, self.donor)
+        self.assertEqual(grant.donor_id, self.donor)
+        self.assertEqual(grant.approved_by, self.approver)
