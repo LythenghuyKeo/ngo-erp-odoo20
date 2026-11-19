@@ -83,8 +83,7 @@ class NgoBudgetCategory(models.Model):
                 if existing:
                     raise ValidationError(
                         self.env._(
-                            "A budget category with code '%(code)s' "
-                            "already exists in this company."
+                            "A budget category with code '%(code)s' already exists in this company."
                         )
                         % {"code": vals["code"]}
                     )
