@@ -29,7 +29,7 @@ class TestBudgetLine(TransactionCase):
                 "company_id": cls.company.id,
             }
         )
-        cls.grant.action_activate()
+        cls.grant.sudo().action_activate()
 
         # Create a project and allocation
         cls.project = cls.env["project.project"].create(

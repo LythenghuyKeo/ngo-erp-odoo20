@@ -18,6 +18,14 @@ class NgoBudgetCategory(models.Model):
     _description = "NGO Budget Category"
     _order = "company_id, code"
 
+    _sql_constraints = [
+        (
+            "code_company_uniq",
+            "UNIQUE(code, company_id)",
+            "Budget category code must be unique within a company.",
+        ),
+    ]
+
     code = fields.Char(required=True)
     name = fields.Char(required=True)
     description = fields.Text(required=True)
