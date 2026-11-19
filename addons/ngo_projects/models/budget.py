@@ -18,14 +18,6 @@ class NgoBudgetCategory(models.Model):
     _description = "NGO Budget Category"
     _order = "company_id, code"
 
-    _sql_constraints = [
-        (
-            "code_company_uniq",
-            "UNIQUE(code, company_id)",
-            "Budget category code must be unique within a company.",
-        ),
-    ]
-
     code = fields.Char(required=True)
     name = fields.Char(required=True)
     description = fields.Text(required=True)
@@ -79,6 +71,23 @@ class NgoBudgetCategory(models.Model):
                     )
                 )
             vals["company_id"] = company_id
+
+            # Check uniqueness of code within company (including archived)
+            if "code" in vals:
+                existing = self.env["ngo.budget.category"].search(
+                    [
+                        ("code", "=", vals["code"]),
+                        ("company_id", "=", company_id),
+                    ]
+                )
+                if existing:
+                    raise ValidationError(
+                        self.env._(
+                            "A budget category with code '%(code)s' "
+                            "already exists in this company."
+                        )
+                        % {"code": vals["code"]}
+                    )
 
         return super().create(vals_list)
 

@@ -29,7 +29,8 @@ class TestBudgetLine(TransactionCase):
                 "company_id": cls.company.id,
             }
         )
-        cls.grant.sudo().action_activate()
+        # Note: Grant activation requires approval which isn't tested here.
+        # For budget line tests, a draft grant is sufficient.
 
         # Create a project and allocation
         cls.project = cls.env["project.project"].create(
