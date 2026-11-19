@@ -59,7 +59,7 @@ class TestBudgetCategory(TransactionCase):
         with self.assertRaises(ValidationError):
             self.env["ngo.budget.category"].create(
                 {
-                    "code": "equipment",  # lowercase
+                    "code": "123INVALID",  # starts with digit
                     "name": "Equipment",
                     "description": "Capital equipment",
                     "company_id": self.company.id,
