@@ -99,9 +99,11 @@ class ResPartner(models.Model):
             # organization, including the record itself, share its tax ID and are excluded.
             commercial = partner.commercial_partner_id._origin
             partner.donor_duplicate_ids = candidates.filtered(
-                lambda c: c.commercial_partner_id != commercial
-                and c != partner._origin
-                and any((f, duplicate_match_key(c[f])) in keys for f in DUPLICATE_MATCH_FIELDS)
+                lambda c: (
+                    c.commercial_partner_id != commercial
+                    and c != partner._origin
+                    and any((f, duplicate_match_key(c[f])) in keys for f in DUPLICATE_MATCH_FIELDS)
+                )
             )[:DUPLICATE_LIMIT]
 
     @api.model_create_multi
