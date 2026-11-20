@@ -7,6 +7,44 @@ from odoo.tests.common import new_test_user
 class FundingCase(BaseFundingCase):
     """Extend NGO projects test base with expense requester users and fixtures."""
 
+    def _model(self, model, user, company=None):
+        """Override to support Odoo 20 write/unlink with explicit record passing."""
+        base_model = super()._model(model, user, company)
+        # Wrap the model to intercept write/unlink calls that pass records explicitly
+        return self._ModelWrapper(base_model)
+
+    class _ModelWrapper:
+        """Wrapper to handle write/unlink with explicit record arguments."""
+
+        def __init__(self, recordset):
+            self.recordset = recordset
+
+        def write(self, records_or_vals, vals=None):
+            if vals is None:
+                # New API: write(vals_dict)
+                return self.recordset.write(records_or_vals)
+            else:
+                # Old API: write(records, vals_dict) → convert to browse + write
+                if not isinstance(records_or_vals, (list, tuple)):
+                    records_or_vals = [records_or_vals]
+                record_ids = [r.id if hasattr(r, 'id') else r for r in records_or_vals]
+                return self.recordset.browse(record_ids).write(vals)
+
+        def unlink(self, records=None):
+            if records is None:
+                # New API: unlink() on current recordset
+                return self.recordset.unlink()
+            else:
+                # Old API: unlink(records) → convert to browse + unlink
+                if not isinstance(records, (list, tuple)):
+                    records = [records]
+                record_ids = [r.id if hasattr(r, 'id') else r for r in records]
+                return self.recordset.browse(record_ids).unlink()
+
+        def __getattr__(self, name):
+            # Delegate all other methods to the wrapped recordset
+            return getattr(self.recordset, name)
+
     @classmethod
     def setUpClass(cls):
         super().setUpClass()
