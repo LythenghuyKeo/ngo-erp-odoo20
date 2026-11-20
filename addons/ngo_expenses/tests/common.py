@@ -40,17 +40,19 @@ class FundingCase(BaseFundingCase):
                 ),
             )
 
-        cls.category_a = cls._model("ngo.budget.category", cls.grant_manager, cls.company_a).create(
+        cls.category_a = cls.env["ngo.budget.category"].create(
             {
                 "name": "Test Category A",
-                "code": "TEST-A",
+                "code": "TESTA",
+                "description": "Test category for company A",
                 "company_id": cls.company_a.id,
             }
         )
-        cls.category_b = cls._model("ngo.budget.category", cls.grant_manager, cls.company_b).create(
+        cls.category_b = cls.env["ngo.budget.category"].create(
             {
                 "name": "Test Category B",
-                "code": "TEST-B",
+                "code": "TESTB",
+                "description": "Test category for company B",
                 "company_id": cls.company_b.id,
             }
         )
