@@ -1,18 +1,17 @@
 """Grant overrides to add expense request blocking guards."""
 
-from odoo import _, api, models
+from odoo import _, models
 from odoo.exceptions import UserError
 
 
 class Grant(models.Model):
     _inherit = "ngo.grant"
 
-    @api.model
-    def _transition(self, action):
+    def _transition(self, action, audit_prefix):
         """Override to add guard against closing grants with draft expense requests."""
         if action == "close":
             self._guard_close_with_draft_expenses()
-        return super()._transition(action)
+        return super()._transition(action, audit_prefix)
 
     def _guard_close_with_draft_expenses(self):
         """Reject closing if draft expenses exist for this grant."""
