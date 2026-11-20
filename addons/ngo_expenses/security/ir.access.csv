@@ -1,0 +1,5 @@
+id,name,model_id,group_id/id,operation,domain
+ngo_expense_company_boundary,Expense request company boundary,ngo.expense.request,,crud,"[('company_id', 'in', company_ids)]"
+ngo_expense_draft_boundary,Expense request draft-only changes,ngo.expense.request,,ud,"[('state', '=', 'draft')]"
+ngo_expense_requester,Expense requester own requests,ngo.expense.request,group_expense_requester,crud,"[('requester_id', '=', user.id)]"
+ngo_expense_manager,Expense manager all requests,ngo.expense.request,group_expense_manager,crud,
