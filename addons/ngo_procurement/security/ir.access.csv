@@ -1,0 +1,3 @@
+id,name,model_id,group_id/id,operation,domain
+ngo_commitment_company_boundary,NGO commitment company boundary,ngo.funding.commitment,,crud,"[('company_id', 'in', company_ids)]"
+ngo_commitment_internal_reader,NGO commitment internal reader,ngo.funding.commitment,base.group_user,r,
