@@ -22,6 +22,13 @@ Developer folder names under `docs/daily/` are the slug of `git config user.name
 (for example `Lythenghuy Keo` → `lythenghuy-keo`). Pass `--developer` to `scripts/devlog.py` to
 override it.
 
+## Grant and project contracts
+
+- [NGO-03 investigation](design/ngo-03-project-grant-design.md) — alternatives and Odoo reuse evidence.
+- [ADR-0003](adr/0003-project-grant-allocation.md) — project reuse and explicit allocation decision.
+- [NGO-07 data contract](design/ngo-07-grant-project-contract.md) — current relationship, identifier, company, retention and approval contract; awaiting final team sign-off.
+- [NGO-04 finance requirements](design/ngo-04-grant-budget-reporting.md) — downstream budgets and reporting; no allocation ORM implementation yet.
+
 ## Daily development log
 
 Generate it after writing code:
@@ -56,3 +63,9 @@ branch with the actual diff against `origin/main` and fails if:
 - a changed code file is not mentioned in a changed daily log or task record;
 - a changed doc points to a repo path that does not exist;
 - a daily log's generated block lists a file the branch did not change.
+
+- [NGO-10 grant approval lifecycle](design/ngo-10-grant-approval.md)
+- [NGO-10 implementation and validation](tasks/2026-11-08-ngo-10-grant-approval.md)
+
+- [NGO-11 project registry and full allocations](design/ngo-11-project-registry.md)
+- [NGO-11 implementation and verification](tasks/2026-11-08-ngo-11-project-registry.md)

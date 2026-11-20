@@ -6,6 +6,7 @@
         <field name="arch" type="xml">
             <list string="Grants">
                 <field name="name"/>
+                <field name="agreement_reference" optional="show"/>
                 <field name="donor_id"/>
                 <field name="amount"/>
                 <field name="currency_id"/>
@@ -20,22 +21,51 @@
         <field name="arch" type="xml">
             <form string="Grant">
                 <header>
-                    <button name="action_activate" string="Activate" type="object"
+                    <button name="action_submit" string="Submit for Approval" type="object"
                             class="btn-primary" invisible="state != 'draft'"
                             groups="ngo_grants.group_grant_manager"/>
+                    <button name="action_approve" string="Approve" type="object"
+                            class="btn-primary" invisible="state != 'submitted'"
+                            groups="ngo_grants.group_grant_approver"/>
+                    <button name="action_return" string="Return to Draft" type="object"
+                            invisible="state != 'submitted'"
+                            groups="ngo_grants.group_grant_approver"/>
                     <button name="action_close" string="Close" type="object"
                             invisible="state != 'active'"
                             groups="ngo_grants.group_grant_manager"/>
-                    <field name="state" widget="statusbar"/>
+                    <field name="state" widget="statusbar" statusbar_visible="draft,submitted,active,closed"/>
                 </header>
                 <sheet>
+                    <div class="oe_button_box" name="button_box">
+                        <button name="action_view_agreement_documents" type="object"
+                                class="oe_stat_button" icon="fa-paperclip">
+                            <field name="agreement_document_count" widget="statinfo"
+                                   string="Documents"/>
+                        </button>
+                    </div>
                     <group>
                         <field name="name"/>
-                        <field name="donor_id" context="{'default_is_donor': True}"/>
-                        <field name="amount"/>
-                        <field name="currency_id"/>
-                        <field name="start_date"/>
-                        <field name="end_date"/>
+                        <field name="donor_id" readonly="state != 'draft' and not legacy_approval" context="{'default_is_donor': True}"/>
+                        <field name="agreement_reference" readonly="state != 'draft' and not legacy_approval"/>
+                        <field name="amount" readonly="state != 'draft' and not legacy_approval" string="Award Amount"/>
+                        <field name="currency_id" readonly="state != 'draft' and not legacy_approval"/>
+                        <field name="start_date" readonly="state != 'draft' and not legacy_approval" string="Agreement Start Date"/>
+                        <field name="end_date" readonly="state != 'draft' and not legacy_approval" string="Agreement End Date"/>
+                        <field name="reporting_frequency" readonly="state != 'draft' and not legacy_approval"/>
+                    </group>
+                    <group string="Funding Terms">
+                        <field name="funding_terms" readonly="state != 'draft' and not legacy_approval" nolabel="1"/>
+                    </group>
+                    <group string="Approval Audit">
+                        <field name="legacy_approval"/>
+                        <field name="submitted_by"/>
+                        <field name="submitted_on"/>
+                        <field name="approved_by"/>
+                        <field name="approved_on"/>
+                        <field name="returned_by"/>
+                        <field name="returned_on"/>
+                        <field name="closed_by"/>
+                        <field name="closed_on"/>
                     </group>
                 </sheet>
             </form>

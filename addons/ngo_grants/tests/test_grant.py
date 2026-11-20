@@ -16,6 +16,11 @@ class TestGrant(TransactionCase):
             login="grant_viewer",
             groups="base.group_user,ngo_grants.group_grant_viewer",
         )
+        cls.approver = new_test_user(
+            cls.env,
+            login="test_grant_approver",
+            groups="ngo_grants.group_grant_approver",
+        )
         cls.manager = new_test_user(
             cls.env,
             login="grant_manager",
@@ -26,7 +31,14 @@ class TestGrant(TransactionCase):
         )
 
     def _create_grant(self, **overrides):
-        values = {"name": "Test Grant", "donor_id": self.donor.id, "amount": 100.0}
+        values = {
+            "name": "Test Grant",
+            "donor_id": self.donor.id,
+            "amount": 100.0,
+            "agreement_reference": "TEST-AWARD",
+            "start_date": "2026-01-01",
+            "end_date": "2026-12-31",
+        }
         values.update(overrides)
         return self.env["ngo.grant"].create(values)
 
@@ -39,20 +51,21 @@ class TestGrant(TransactionCase):
         with self.assertRaises(ValidationError):
             self._create_grant(amount=-1)
 
-    def test_activating_grant(self):
+    def test_grant_when_submitted_and_approved_activates_and_closes(self):
         grant = self._create_grant()
         grant = grant.with_user(self.manager)
-        grant.action_activate()
+        grant.action_submit()
+        grant.with_user(self.approver).action_approve()
         self.assertEqual(grant.state, "active")
         grant.action_close()
         self.assertEqual(grant.state, "closed")
         with self.assertRaises(UserError):
-            grant.action_activate()
+            grant.with_user(self.approver).action_activate()
 
     def test_pure_rules(self):
         with self.assertRaises(ValueError):
             validate_grant(0, None, None)
-        self.assertEqual(next_grant_state("draft", "activate"), "active")
+        self.assertEqual(next_grant_state("submitted", "approve"), "active")
 
     def test_viewer_can_read_but_not_mutate_grants(self):
         grant = self._create_grant()
@@ -64,17 +77,26 @@ class TestGrant(TransactionCase):
             viewer_grants.browse(grant.id).write({"name": "Changed"})
         with self.assertRaises(AccessError):
             viewer_grants.browse(grant.id).action_activate()
-        self.env["ngo.grant"].with_user(self.manager).browse(grant.id).action_activate()
+        grant.with_user(self.manager).action_submit()
+        grant.with_user(self.approver).action_approve()
         with self.assertRaises(AccessError):
             viewer_grants.browse(grant.id).action_close()
 
-    def test_manager_can_create_edit_activate_and_close(self):
+    def test_grant_when_manager_edits_submits_and_closes_succeeds(self):
         manager_grants = self.env["ngo.grant"].with_user(self.manager)
         grant = manager_grants.create(
-            {"name": "Manager Grant", "donor_id": self.donor.id, "amount": 50}
+            {
+                "name": "Manager Grant",
+                "donor_id": self.donor.id,
+                "amount": 50,
+                "agreement_reference": "MANAGER-AWARD",
+                "start_date": "2026-01-01",
+                "end_date": "2026-12-31",
+            }
         )
         grant.write({"name": "Updated Manager Grant"})
-        grant.action_activate()
+        grant.action_submit()
+        grant.with_user(self.approver).action_approve()
         self.assertEqual(grant.state, "active")
         grant.action_close()
         self.assertEqual(grant.state, "closed")
