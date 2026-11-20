@@ -27,7 +27,7 @@ class FundingCase(BaseFundingCase):
                 # Old API: write(records, vals_dict) → convert to browse + write
                 if not isinstance(records_or_vals, (list, tuple)):
                     records_or_vals = [records_or_vals]
-                record_ids = [r.id if hasattr(r, 'id') else r for r in records_or_vals]
+                record_ids = [r.id if hasattr(r, "id") else r for r in records_or_vals]
                 return self.recordset.browse(record_ids).write(vals)
 
         def unlink(self, records=None):
@@ -38,7 +38,7 @@ class FundingCase(BaseFundingCase):
                 # Old API: unlink(records) → convert to browse + unlink
                 if not isinstance(records, (list, tuple)):
                     records = [records]
-                record_ids = [r.id if hasattr(r, 'id') else r for r in records]
+                record_ids = [r.id if hasattr(r, "id") else r for r in records]
                 return self.recordset.browse(record_ids).unlink()
 
         def __getattr__(self, name):
