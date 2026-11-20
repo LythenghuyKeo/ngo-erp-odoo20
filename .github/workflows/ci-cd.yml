@@ -44,7 +44,7 @@ jobs:
       - name: Install addon and run Odoo tests
         run: |
           docker compose -f compose.yaml run --rm -T odoo \
-            odoo -d ngo_test_ngo11_fresh -i ngo_grants,ngo_projects --test-tags /ngo_grants,/ngo_projects \
+            odoo -d ngo_test_ngo11_fresh -i ngo_grants,ngo_projects,ngo_expenses --test-tags /ngo_grants,/ngo_projects,/ngo_expenses \
             --stop-after-init --without-demo
       - name: Inspect pinned Odoo source and transaction APIs
         run: |
@@ -66,8 +66,8 @@ jobs:
       - name: Upgrade NGO addons and verify retained history
         run: |
           docker compose -f compose.yaml run --rm -T odoo \
-            odoo -d ngo_test_ngo11_upgrade -u ngo_grants,ngo_projects \
-            --test-tags /ngo_grants,/ngo_projects --stop-after-init --without-demo
+            odoo -d ngo_test_ngo11_upgrade -u ngo_grants,ngo_projects,ngo_expenses \
+            --test-tags /ngo_grants,/ngo_projects,/ngo_expenses --stop-after-init --without-demo
           docker compose -f compose.yaml run --rm -T -e NGO_PROJECT_UPGRADE_PHASE=verify_update odoo \
             odoo shell -d ngo_test_ngo11_upgrade --no-http --stop-after-init \
             < scripts/check_ngo_project_upgrade.py
@@ -76,6 +76,11 @@ jobs:
           docker compose -f compose.yaml run --rm -T odoo \
             odoo shell -d ngo_test_ngo11_fresh --no-http --stop-after-init \
             < scripts/check_ngo_project_concurrency.py
+      - name: Verify expense request concurrency races
+        run: |
+          docker compose -f compose.yaml run --rm -T odoo \
+            odoo shell -d ngo_test_ngo11_fresh --no-http --stop-after-init \
+            < scripts/check_ngo_expense_concurrency.py
       - name: Container logs on failure
         if: failure()
         run: docker compose -f compose.yaml logs --no-color --tail=150 db
