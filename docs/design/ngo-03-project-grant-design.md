@@ -1,6 +1,10 @@
 # NGO-03: Project, donor, grant, and budget design
 
-**Status:** MVP defaults accepted by the requester on 2026-11-03; [PR #6](https://github.com/LythenghuyKeo/ngo-erp-odoo20/pull/6) awaits team review before merge. Implementation is proposed separately in [PR #7](https://github.com/LythenghuyKeo/ngo-erp-odoo20/pull/7); this PR is documentation only.
+**Status:** Investigation merged in [PR #6](https://github.com/LythenghuyKeo/ngo-erp-odoo20/pull/6).
+MVP defaults accepted by the requester on 2026-11-03 and reconfirmed on 2026-11-07.
+The consolidated [NGO-07 data contract](ngo-07-grant-project-contract.md) carries
+the current team sign-off gates. [PR #7](https://github.com/LythenghuyKeo/ngo-erp-odoo20/pull/7)
+closed without merging; allocation ORM implementation remains absent.
 **Date:** 2026-11-03
 **Issue:** [NGO-03 / #3](https://github.com/LythenghuyKeo/ngo-erp-odoo20/issues/3)
 **Baseline:** `main` at `867a86197f1089d5a1f78449e823f6be08a986fe`.
@@ -329,7 +333,11 @@ The decision, alternatives and consequences are recorded in
 
 ## 8. Open decisions and approval checklist
 
-The requester accepted the proposed MVP defaults on 2026-11-03. Existing-grant ownership still requires an explicit per-database mapping; deferred finance topics remain outside the implementation.
+This is the investigation's historical decision checklist. The requester accepted
+the proposed MVP defaults on 2026-11-03. The current contract, ownership and
+approval gates are consolidated in [NGO-07](ngo-07-grant-project-contract.md).
+Existing-grant ownership still requires an explicit per-database mapping;
+deferred finance topics remain outside the implementation.
 
 | Question for review | Proposed default | Decision owner / gate |
 |---|---|---|
@@ -381,5 +389,6 @@ These are acceptance scenarios for future work; this documentation PR does not
 claim that the proposed models or rules already exist.
 
 The investigation and its verification are recorded in the
-[NGO-03 task record](../tasks/2026-11-03-ngo-03-project-grant-design.md). The implementation is
-proposed in [PR #7](https://github.com/LythenghuyKeo/ngo-erp-odoo20/pull/7).
+[NGO-03 task record](../tasks/2026-11-03-ngo-03-project-grant-design.md). The implementation was
+previously proposed in [PR #7](https://github.com/LythenghuyKeo/ngo-erp-odoo20/pull/7),
+which closed unmerged. Future implementation requires NGO-07's recorded team sign-off.

@@ -6,13 +6,13 @@
 
 ## 1. Goal and scope
 
-Develop an Odoo-based NGO ERP for grant and project oversight, expense approvals, procurement/financial tracking, and donor reporting. This starter implements **one illustrative grant registry**. The full MVP is a **planned backlog**, not implemented functionality.
+Develop an Odoo-based NGO ERP for grant and project oversight, expense approvals, procurement/financial tracking, and donor reporting. This repository implements **grant and NGO project registries with grant allocations**. The full MVP is a **planned backlog**, not implemented functionality.
 
 ### MVP capability roadmap
 
 | Area | Phase 1 intent | Proposed addon | Starter status |
 |---|---|---|---|
-| Grants & Projects | Donors, grants, projects, budgets, funding | `ngo_grants`, `ngo_projects` | **Example grant registry only** |
+| Grants & Projects | Donors, grants, projects, budgets, funding | `ngo_grants`, `ngo_projects` | **Grant/project registries and allocations; project activation deferred** |
 | Expense Requests & Approvals | Submit/validate/approve expenses, enforce budgets | `ngo_expenses` | Planned |
 | Procurement & Finance | Vendors, POs, vendor bills, project expense links | `ngo_procurement` | Planned |
 | Reporting | Budget vs actual, remaining funds, exports | `ngo_reporting` | Planned |
@@ -112,14 +112,14 @@ Browser ─┤ localhost:8069 (Odoo Web UI)   │
 - PostgreSQL health checks gate Odoo startup. Two named volumes keep database and Odoo filestore data when containers stop.
 - Adminer uses a Compose profile and is not launched unless `--profile tools` is supplied.
 
-## 4. Example use case: activate a grant
+## 4. Example use case: approve a grant
 
 ```text
-Odoo UI: grant form, Activate button
+Odoo UI: submitted grant form, Approve button (Grant Approver role)
     ↓
-Odoo model adapter: ngo.grant.action_activate()
+Odoo model adapter: ngo.grant.action_approve()
     ↓
-Pure domain policy: next_grant_state('draft', 'activate')
+Pure domain policy: next_grant_state('submitted', 'approve')
     ↓
 Returns 'active' or raises ValueError
     ↓
@@ -157,20 +157,60 @@ res.partner (existing Odoo model, extended by ngo_grants)
 ngo.grant            │
   id                 │
   name               │
+  agreement_reference│
+  funding_terms      │
+  reporting_frequency│
   donor_id ──────────┘
   amount
   currency_id ─────────► res.currency
   start_date
   end_date
-  state = draft / active / closed
+  state = draft / submitted / active / closed
+
+ir.attachment
+  res_model = ngo.grant
+  res_id → ngo.grant.id
+  raw (native binary storage)
 ```
 
-Current baseline validation: amount must be greater than zero, end date may not precede start date, workflow transitions must be valid, and a newly assigned grant donor must be an active, non-archived donor contact (`donor_id` is `ondelete="restrict"`, so archiving keeps existing grant references).
+Current validation: award amount must be finite and greater than zero, end date may not
+precede start date, workflow transitions must be valid, and a newly assigned grant donor
+must be an active, non-archived donor contact (`donor_id` is `ondelete="restrict"`).
+Agreement reference and both dates are required on submission and approval. Direct
+create/write cannot set an approval state. Incomplete drafts and legacy active/closed
+records remain usable.
+The existing amount/currency/date fields store the award terms; there are no duplicate
+agreement amount/date fields or invented reporting defaults.
+
+Supporting documents reuse `ir.attachment` linked directly to the grant. The document action
+checks grant read access; native attachment parent-write checks authorize upload/change/delete.
+An attachment read guard and download check require grant access even for legacy public/token
+files. New sharing requests and empty uploads are rejected, and existing documents cannot be
+detached from their original grant. Legacy scans can be replaced without editing their old
+sharing metadata; those flags no longer bypass grant access. Direct storage-column writes
+are rejected in favor of the native file replacement path, which maintains size/checksum.
+The download hook's narrow `sudo()` reads only the resource model to choose
+the authorization check; it never returns privileged file data. Other attachments retain
+native behavior. No mail dependency or new document model is introduced.
+
+The [NGO-10 lifecycle design](design/ngo-10-grant-approval.md) defines
+Draft → Submitted → Active → Closed and Submitted → Draft on return. Submission
+and approval require the NGO-09 agreement reference and dates. Each action stores
+the latest actor/time; these fields are not a full event-history ledger. Draft,
+Submitted and Closed are ineligible for future spending authorization. No expense
+or allocation implementation exists in this addon.
 
 ### Security boundaries (must be expanded before real NGO usage)
 
-- The sample ACL gives **all internal Odoo users** read/create/write access to the sample grant model and denies unlink. This is **for learning only**, not an NGO data-access design.
-- Create named grant roles (e.g. viewer, manager, approver), record rules (e.g. per NGO/project/company), and explicit approval separation of duties before real use.
+- Grant Viewers can read; Grant Managers can create/read/write and submit/close.
+  Grant Approvers inherit manager rights and alone can approve/return. No role can
+  delete grants. Self-approval is allowed for a submitter holding the Approver role.
+- State/audit writes are protected, and reviewed terms are frozen outside Draft for
+  new grants. Explicitly marked legacy active/closed rows retain baseline editability.
+  With `ngo_projects` installed, grants have company ownership and company-scoped
+  access. Unassigned legacy grants remain readable under existing grant roles but
+  cannot be allocated until explicitly assigned.
+- The [NGO-07 contract](design/ngo-07-grant-project-contract.md) defines the proposed project/funding company boundary and approval gates. Its funding roles and company controls require implementation and tests before real use.
 - Every new addon must define model access rights, validate authorization **server-side**, and test unauthorized actions.
 - Financial reporting and procurement need currency, company, fiscal period, exchange rate, and reconciliation decisions. Define these before writing totals.
 - Do not use `sudo()` to bypass access checks casually; log and review privileged changes.
@@ -254,8 +294,9 @@ Cross-review PRs across streams. Architecture and CI must not become one develop
 - **ADR-002:** use built-in Accounting/Purchase vs implement limited alternatives in Community?
 - **ADR-003:** donor, grant, program, project, budget hierarchy and currency conversions.
   Project/grant relationship: [NGO-03 design](design/ngo-03-project-grant-design.md) and
-  [ADR-0003](adr/0003-project-grant-allocation.md) (MVP defaults accepted by the requester;
-  awaiting team review; programs and FX remain open).
+  [ADR-0003](adr/0003-project-grant-allocation.md), consolidated in the
+  [NGO-07 contract](design/ngo-07-grant-project-contract.md) (MVP defaults
+  reconfirmed by the requester; final team sign-off pending; programs and FX remain open).
 - **ADR-004:** budget enforcement and concurrent expense approval reservation policy.
 - **ADR-005:** external audit reports and Excel export format.
 - **ADR-006:** production hosting, deployment, credential management, and recovery.
@@ -265,3 +306,29 @@ Cross-review PRs across streams. Architecture and CI must not become one develop
 - Odoo 20 [developer documentation](https://www.odoo.com/documentation/20.0/developer.html), [ORM](https://www.odoo.com/documentation/20.0/developer/reference/backend/orm.html), [testing](https://www.odoo.com/documentation/20.0/developer/reference/backend/testing.html), [module manifests](https://www.odoo.com/documentation/20.0/developer/reference/backend/module.html).
 - Official [Odoo Docker image](https://hub.docker.com/_/odoo) and [image source](https://github.com/odoo/docker).
 - Docker [Compose startup ordering and health checks](https://docs.docker.com/compose/how-tos/startup-order/).
+
+## NGO-11 implementation boundary
+
+The `ngo_projects` addon depends on native `project` and `ngo_grants`. It extends
+`project.project` with an NGO flag, company-unique code, budget and restricted
+funding totals while reusing native identity, dates, manager, company, currency
+and archival. Ordinary projects keep native behavior. NGO records require explicit
+NGO roles; no-group Odoo 20 access restrictions constrain native administrator,
+employee and portal permissions. Task access also respects the parent NGO boundary.
+
+`ngo.project.grant.allocation` is the only grant/project association, with a unique
+pair, amount, eligibility window and controlled Draft/Approved/Cancelled states.
+`ngo.project.grant.event` retains decision snapshots without publishing finance
+values into native chatter or follower notifications. Parent limits and identity
+changes are validated with the same grant → project → allocation locking/revision
+protocol as decisions. Independent-transaction tests exercise sibling approvals
+and concurrent budget reductions.
+
+This is a requester-authorized phased amendment to NGO-07: full allocations are
+included, historical grant companies remain unassigned until explicitly mapped,
+and project activation is deferred. All NGO projects remain Draft; no spending
+model or financial obligation reservation exists. Later obligation-bearing addons
+must integrate amendment/cancellation guards before using these allocation limits.
+See [NGO-11 design](design/ngo-11-project-registry.md) for roles, migration and
+scope, and its [task record](tasks/2026-11-08-ngo-11-project-registry.md) for actual
+verification results.

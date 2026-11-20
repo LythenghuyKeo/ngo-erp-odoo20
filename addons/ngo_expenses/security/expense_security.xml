@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<odoo>
+    <record id="group_expense_requester" model="res.groups">
+        <field name="name">Expense Requester</field>
+        <field name="implied_ids"
+               eval="[(4, ref('ngo_grants.group_grant_viewer')), (4, ref('ngo_projects.group_ngo_project_viewer'))]"/>
+    </record>
+    <record id="group_expense_manager" model="res.groups">
+        <field name="name">Expense Manager</field>
+        <field name="implied_ids" eval="[(4, ref('group_expense_requester'))]"/>
+    </record>
+</odoo>

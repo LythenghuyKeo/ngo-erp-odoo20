@@ -1,0 +1,26 @@
+id,name,model_id,group_id/id,operation,domain
+ngo_project_company_boundary,NGO projects company boundary,project.project,,crud,"['|', ('is_ngo_project', '=', False), ('company_id', 'in', company_ids)]"
+ngo_project_read_boundary,NGO projects explicit reader boundary,project.project,,r,"[('is_ngo_project', '=', False)] if user.share or not user.has_group('ngo_projects.group_ngo_project_viewer') else []"
+ngo_project_edit_boundary,NGO projects assigned manager boundary,project.project,,cu,"['|', ('is_ngo_project', '=', False), ('user_id', '=', user.id)] if not user.share and user.has_group('ngo_projects.group_ngo_project_manager') else [('is_ngo_project', '=', False)]"
+ngo_project_delete_boundary,NGO projects retained registry boundary,project.project,,d,"[('is_ngo_project', '=', False)]"
+ngo_project_viewer,NGO project viewer,project.project,ngo_projects.group_ngo_project_viewer,r,"[('is_ngo_project', '=', True)]"
+ngo_project_manager,Assigned NGO project manager,project.project,ngo_projects.group_ngo_project_manager,cru,"[('is_ngo_project', '=', True), ('user_id', '=', user.id)]"
+ngo_task_read_boundary,NGO task parent read boundary,project.task,,r,"['|', ('project_id.is_ngo_project', '=', False), ('project_id', 'access', 'read')]"
+ngo_task_edit_boundary,NGO task parent edit boundary,project.task,,cud,"['|', ('project_id.is_ngo_project', '=', False), ('project_id', 'access', 'write')]"
+ngo_task_manager,Assigned NGO project task manager,project.task,ngo_projects.group_ngo_project_manager,crud,"[('project_id.is_ngo_project', '=', True), ('project_id', 'access', 'write')]"
+ngo_grant_company_boundary,Grant company boundary with unassigned legacy registry,ngo.grant,,crud,"['|', ('company_id', '=', False), ('company_id', 'in', company_ids)]"
+ngo_allocation_company_boundary,Allocation company boundary,ngo.project.grant.allocation,,crud,"[('company_id', 'in', company_ids)]"
+ngo_allocation_parent_boundary,Allocation accessible parent boundary,ngo.project.grant.allocation,,crud,"[('project_id', 'access', 'read'), ('grant_id', 'access', 'read')]"
+ngo_allocation_create_boundary,Allocation assigned preparer boundary,ngo.project.grant.allocation,,c,"[('project_id.user_id', '=', user.id), ('project_id', 'access', 'write')] if not user.share and user.has_group('ngo_projects.group_ngo_project_manager') else [('id', '=', False)]"
+ngo_allocation_write_boundary,Allocation manager or approver boundary,ngo.project.grant.allocation,,u,"[] if not user.share and user.has_group('ngo_projects.group_funding_approver') else ([('project_id.user_id', '=', user.id), ('project_id', 'access', 'write')] if not user.share and user.has_group('ngo_projects.group_ngo_project_manager') else [('id', '=', False)])"
+ngo_allocation_delete_boundary,Allocation assigned preparer deletion boundary,ngo.project.grant.allocation,,d,"[('project_id.user_id', '=', user.id), ('project_id', 'access', 'write')] if not user.share and user.has_group('ngo_projects.group_ngo_project_manager') else [('id', '=', False)]"
+ngo_allocation_viewer,NGO allocation viewer,ngo.project.grant.allocation,ngo_projects.group_ngo_project_viewer,r,
+ngo_allocation_manager,Assigned NGO allocation preparer,ngo.project.grant.allocation,ngo_projects.group_ngo_project_manager,crud,"[('project_id.user_id', '=', user.id), ('project_id', 'access', 'write')]"
+ngo_allocation_approver,NGO allocation decision authority,ngo.project.grant.allocation,ngo_projects.group_funding_approver,ru,
+ngo_event_company_boundary,Funding event company boundary,ngo.project.grant.event,,crud,"[('company_id', 'in', company_ids)]"
+ngo_event_allocation_boundary,Funding event parent read boundary,ngo.project.grant.event,,crud,"[('allocation_id', 'access', 'read')]"
+ngo_event_viewer,Funding decision history viewer,ngo.project.grant.event,ngo_projects.group_ngo_project_viewer,r,
+ngo_budget_category_viewer,Budget category viewer,ngo.budget.category,ngo_grants.group_grant_viewer,r,
+ngo_budget_category_manager,Budget category manager,ngo.budget.category,ngo_grants.group_grant_manager,cru,
+ngo_budget_line_viewer,Budget line viewer,ngo.budget.line,ngo_grants.group_grant_viewer,r,
+ngo_budget_line_manager,Budget line manager,ngo.budget.line,ngo_grants.group_grant_manager,cru,

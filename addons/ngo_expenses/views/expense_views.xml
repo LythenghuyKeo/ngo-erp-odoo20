@@ -1,0 +1,60 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<odoo>
+    <record id="view_ngo_expense_request_list" model="ir.ui.view">
+        <field name="name">ngo.expense.request.list</field>
+        <field name="model">ngo.expense.request</field>
+        <field name="arch" type="xml">
+            <list string="Expense Requests">
+                <field name="requester_id"/>
+                <field name="grant_id"/>
+                <field name="project_id"/>
+                <field name="category_id"/>
+                <field name="amount"/>
+                <field name="expense_date"/>
+                <field name="state"/>
+            </list>
+        </field>
+    </record>
+
+    <record id="view_ngo_expense_request_form" model="ir.ui.view">
+        <field name="name">ngo.expense.request.form</field>
+        <field name="model">ngo.expense.request</field>
+        <field name="arch" type="xml">
+            <form string="Expense Request">
+                <header>
+                    <field name="state" widget="statusbar" statusbar_visible="draft"/>
+                </header>
+                <sheet>
+                    <group>
+                        <field name="requester_id" readonly="1"/>
+                        <field name="grant_id" required="1"/>
+                        <field name="project_id"/>
+                        <field name="company_id" readonly="1"/>
+                        <field name="currency_id" readonly="1"/>
+                        <field name="category_id" required="1"/>
+                        <field name="amount" required="1"/>
+                        <field name="expense_date" required="1"/>
+                    </group>
+                    <group>
+                        <field name="description" required="1" colspan="2"/>
+                    </group>
+                </sheet>
+            </form>
+        </field>
+    </record>
+
+    <record id="action_ngo_expense_request" model="ir.actions.act_window">
+        <field name="name">Expense Requests</field>
+        <field name="res_model">ngo.expense.request</field>
+        <field name="view_mode">list,form</field>
+        <field name="view_id" ref="view_ngo_expense_request_list"/>
+    </record>
+
+    <menuitem
+        id="menu_ngo_expense_requests"
+        name="Expense Requests"
+        parent="ngo_grants.menu_ngo_root"
+        action="ngo_expenses.action_ngo_expense_request"
+        groups="ngo_expenses.group_expense_requester"
+    />
+</odoo>
