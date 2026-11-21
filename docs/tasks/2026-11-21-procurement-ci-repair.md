@@ -21,3 +21,13 @@ Passed: 227 tests, zero failures and zero errors, including procurement. The tem
 ## Security, data and rollback
 
 Formatting and import changes preserve existing model behavior and ACLs. No schema changes, persistent database upgrades, merges or deployments. The existing deferred native purchase approval finding remains outside this CI repair; the addon is a commitment foundation, not enabled purchasing automation. Revert the repair commits to roll back.
+
+## Funding race follow-up
+
+The first expanded GitHub workflow passed install and upgrade, then the customer conversion race produced one commit and one direct policy rejection. `scripts/check_ngo_project_concurrency.py` previously required the loser to receive a PostgreSQL serialization error. Accept either a serialization retry or direct policy rejection, while still requiring exactly one commit, a rejected fresh retry and all existing final-state capacity/company assertions. No production code changed.
+
+```bash
+docker compose --project-directory /Users/bp-keo/Downloads/odoo20-ngo-starter -f /Users/bp-keo/Downloads/odoo20-ngo-starter/compose.yaml -f /private/tmp/ngo-ci64-override.yaml run --rm -T odoo odoo shell -d ngo_test_ci64 --no-http --stop-after-init < scripts/check_ngo_project_concurrency.py
+```
+
+Both the original harness reproduction and the updated harness passed all nine scenarios locally. The updated run printed NGO11_CONCURRENCY_OK. Full GitHub rerun remains pending.
