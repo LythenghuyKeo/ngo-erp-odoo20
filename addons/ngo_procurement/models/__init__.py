@@ -1,1 +1,1 @@
-from . import commitment
+from . import commitment as commitment

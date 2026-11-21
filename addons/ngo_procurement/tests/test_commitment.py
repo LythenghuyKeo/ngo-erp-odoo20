@@ -1,5 +1,3 @@
-from psycopg2 import IntegrityError
-
 from .common import ProcurementCase
 
 
@@ -38,81 +36,100 @@ class TestFundingCommitment(ProcurementCase):
         )
         self.assertEqual(self.env.cr.fetchone()[0], 1)
 
-
     def test_commitment_rejects_company_mismatch(self):
         """A PO must not use a budget line from another company."""
         from odoo.exceptions import ValidationError
 
         company_a = self.env.company
-        company_b = self.env["res.company"].create({
-            "name": "Procurement Company B",
-            "currency_id": company_a.currency_id.id,
-        })
-
-        budget_line = self._funding_budget_line(
-            company_b, code="PROC-B"
+        company_b = self.env["res.company"].create(
+            {
+                "name": "Procurement Company B",
+                "currency_id": company_a.currency_id.id,
+            }
         )
 
-        vendor = self.env["res.partner"].create({
-            "name": "Procurement Test Vendor",
-        })
+        budget_line = self._funding_budget_line(company_b, code="PROC-B")
 
-        purchase = self.env["purchase.order"].create({
-            "partner_id": vendor.id,
-            "company_id": company_a.id,
-        })
+        vendor = self.env["res.partner"].create(
+            {
+                "name": "Procurement Test Vendor",
+            }
+        )
 
-        purchase_line = self.env["purchase.order.line"].create({
-            "order_id": purchase.id,
-            "name": "Test Procurement",
-            "product_id": self.env["product.product"].create({
-                "name": "Procurement Test Product",
-                "purchase_ok": True,
-            }).id,
-            "date_planned": "2026-11-25 09:00:00",
-            "product_qty": 1,
-            "uom_id": self.env.ref("uom.product_uom_unit").id,
-            "price_unit": 100,
-        })
+        purchase = self.env["purchase.order"].create(
+            {
+                "partner_id": vendor.id,
+                "company_id": company_a.id,
+            }
+        )
+
+        purchase_line = self.env["purchase.order.line"].create(
+            {
+                "order_id": purchase.id,
+                "name": "Test Procurement",
+                "product_id": self.env["product.product"]
+                .create(
+                    {
+                        "name": "Procurement Test Product",
+                        "purchase_ok": True,
+                    }
+                )
+                .id,
+                "date_planned": "2026-11-25 09:00:00",
+                "product_qty": 1,
+                "uom_id": self.env.ref("uom.product_uom_unit").id,
+                "price_unit": 100,
+            }
+        )
 
         with self.assertRaises(ValidationError):
-            self.env["ngo.funding.commitment"].create({
-                "purchase_line_id": purchase_line.id,
-                "budget_line_id": budget_line.id,
-            })
+            self.env["ngo.funding.commitment"].create(
+                {
+                    "purchase_line_id": purchase_line.id,
+                    "budget_line_id": budget_line.id,
+                }
+            )
 
     def test_commitment_accepts_same_company(self):
         """A PO line and budget line from the same company are valid."""
         company = self.env.company
-        budget_line = self._funding_budget_line(
-            company, code="PROC_OK"
+        budget_line = self._funding_budget_line(company, code="PROC_OK")
+
+        vendor = self.env["res.partner"].create(
+            {
+                "name": "Valid Procurement Vendor",
+            }
+        )
+        purchase = self.env["purchase.order"].create(
+            {
+                "partner_id": vendor.id,
+                "company_id": company.id,
+            }
+        )
+        product = self.env["product.product"].create(
+            {
+                "name": "Valid Procurement Product",
+                "purchase_ok": True,
+            }
+        )
+        purchase_line = self.env["purchase.order.line"].create(
+            {
+                "order_id": purchase.id,
+                "product_id": product.id,
+                "name": "Valid Procurement",
+                "product_qty": 1,
+                "uom_id": self.env.ref("uom.product_uom_unit").id,
+                "price_unit": 100,
+                "date_planned": "2026-11-25 09:00:00",
+            }
         )
 
-        vendor = self.env["res.partner"].create({
-            "name": "Valid Procurement Vendor",
-        })
-        purchase = self.env["purchase.order"].create({
-            "partner_id": vendor.id,
-            "company_id": company.id,
-        })
-        product = self.env["product.product"].create({
-            "name": "Valid Procurement Product",
-            "purchase_ok": True,
-        })
-        purchase_line = self.env["purchase.order.line"].create({
-            "order_id": purchase.id,
-            "product_id": product.id,
-            "name": "Valid Procurement",
-            "product_qty": 1,
-            "uom_id": self.env.ref("uom.product_uom_unit").id,
-            "price_unit": 100,
-            "date_planned": "2026-11-25 09:00:00",
-        })
-
-        commitment = self.env["ngo.funding.commitment"].create({
-            "purchase_line_id": purchase_line.id,
-            "budget_line_id": budget_line.id,
-        })
+        commitment = self.env["ngo.funding.commitment"].create(
+            {
+                "purchase_line_id": purchase_line.id,
+                "budget_line_id": budget_line.id,
+            }
+        )
 
         self.assertTrue(commitment.exists())
         self.assertEqual(commitment.company_id, company)
@@ -124,15 +141,17 @@ class TestFundingCommitment(ProcurementCase):
         # A commitment must retain its original purchase-line identity.
         from odoo.exceptions import UserError
 
-        other_line = self.env["purchase.order.line"].create({
-            "order_id": purchase.id,
-            "product_id": product.id,
-            "name": "Another Procurement Line",
-            "product_qty": 1,
-            "uom_id": self.env.ref("uom.product_uom_unit").id,
-            "price_unit": 50,
-            "date_planned": "2026-11-25 09:00:00",
-        })
+        other_line = self.env["purchase.order.line"].create(
+            {
+                "order_id": purchase.id,
+                "product_id": product.id,
+                "name": "Another Procurement Line",
+                "product_qty": 1,
+                "uom_id": self.env.ref("uom.product_uom_unit").id,
+                "price_unit": 50,
+                "date_planned": "2026-11-25 09:00:00",
+            }
+        )
 
         with self.assertRaises(UserError):
             commitment.write({"purchase_line_id": other_line.id})
@@ -144,43 +163,51 @@ class TestFundingCommitment(ProcurementCase):
         from odoo.exceptions import UserError
 
         company = self.env.company
-        original_budget = self._funding_budget_line(
-            company, code="ORIGINAL"
+        original_budget = self._funding_budget_line(company, code="ORIGINAL")
+        replacement_budget = self._funding_budget_line(company, code="REPLACEMENT")
+
+        vendor = self.env["res.partner"].create(
+            {
+                "name": "Immutability Test Vendor",
+            }
         )
-        replacement_budget = self._funding_budget_line(
-            company, code="REPLACEMENT"
+        purchase = self.env["purchase.order"].create(
+            {
+                "partner_id": vendor.id,
+                "company_id": company.id,
+            }
+        )
+        product = self.env["product.product"].create(
+            {
+                "name": "Immutability Test Product",
+                "purchase_ok": True,
+            }
+        )
+        purchase_line = self.env["purchase.order.line"].create(
+            {
+                "order_id": purchase.id,
+                "product_id": product.id,
+                "name": "Immutability Test",
+                "product_qty": 1,
+                "uom_id": self.env.ref("uom.product_uom_unit").id,
+                "price_unit": 100,
+                "date_planned": "2026-11-25 09:00:00",
+            }
         )
 
-        vendor = self.env["res.partner"].create({
-            "name": "Immutability Test Vendor",
-        })
-        purchase = self.env["purchase.order"].create({
-            "partner_id": vendor.id,
-            "company_id": company.id,
-        })
-        product = self.env["product.product"].create({
-            "name": "Immutability Test Product",
-            "purchase_ok": True,
-        })
-        purchase_line = self.env["purchase.order.line"].create({
-            "order_id": purchase.id,
-            "product_id": product.id,
-            "name": "Immutability Test",
-            "product_qty": 1,
-            "uom_id": self.env.ref("uom.product_uom_unit").id,
-            "price_unit": 100,
-            "date_planned": "2026-11-25 09:00:00",
-        })
-
-        commitment = self.env["ngo.funding.commitment"].create({
-            "purchase_line_id": purchase_line.id,
-            "budget_line_id": original_budget.id,
-        })
+        commitment = self.env["ngo.funding.commitment"].create(
+            {
+                "purchase_line_id": purchase_line.id,
+                "budget_line_id": original_budget.id,
+            }
+        )
 
         with self.assertRaises(UserError):
-            commitment.write({
-                "budget_line_id": replacement_budget.id,
-            })
+            commitment.write(
+                {
+                    "budget_line_id": replacement_budget.id,
+                }
+            )
 
         self.assertEqual(
             commitment.budget_line_id,
@@ -212,50 +239,59 @@ class TestFundingCommitment(ProcurementCase):
                 f"Internal users must not have {operation} access",
             )
 
-
     def test_internal_user_cannot_read_other_company_commitments(self):
         """A Company A user must not see Company B commitments."""
         from odoo.exceptions import AccessError
         from odoo.tests.common import new_test_user
 
         company_a = self.env.company
-        company_b = self.env["res.company"].create({
-            "name": "Procurement Visibility Company B",
-            "currency_id": company_a.currency_id.id,
-        })
-
-        budget_line = self._funding_budget_line(
-            company_b, code="VISIBILITY"
+        company_b = self.env["res.company"].create(
+            {
+                "name": "Procurement Visibility Company B",
+                "currency_id": company_a.currency_id.id,
+            }
         )
 
-        vendor = self.env["res.partner"].create({
-            "name": "Visibility Test Vendor",
-        })
+        budget_line = self._funding_budget_line(company_b, code="VISIBILITY")
 
-        purchase = self.env["purchase.order"].create({
-            "partner_id": vendor.id,
-            "company_id": company_b.id,
-        })
+        vendor = self.env["res.partner"].create(
+            {
+                "name": "Visibility Test Vendor",
+            }
+        )
 
-        product = self.env["product.product"].create({
-            "name": "Visibility Test Product",
-            "purchase_ok": True,
-        })
+        purchase = self.env["purchase.order"].create(
+            {
+                "partner_id": vendor.id,
+                "company_id": company_b.id,
+            }
+        )
 
-        purchase_line = self.env["purchase.order.line"].create({
-            "order_id": purchase.id,
-            "product_id": product.id,
-            "name": "Visibility Test",
-            "product_qty": 1,
-            "uom_id": self.env.ref("uom.product_uom_unit").id,
-            "price_unit": 100,
-            "date_planned": "2026-11-25 09:00:00",
-        })
+        product = self.env["product.product"].create(
+            {
+                "name": "Visibility Test Product",
+                "purchase_ok": True,
+            }
+        )
 
-        commitment = self.env["ngo.funding.commitment"].create({
-            "purchase_line_id": purchase_line.id,
-            "budget_line_id": budget_line.id,
-        })
+        purchase_line = self.env["purchase.order.line"].create(
+            {
+                "order_id": purchase.id,
+                "product_id": product.id,
+                "name": "Visibility Test",
+                "product_qty": 1,
+                "uom_id": self.env.ref("uom.product_uom_unit").id,
+                "price_unit": 100,
+                "date_planned": "2026-11-25 09:00:00",
+            }
+        )
+
+        commitment = self.env["ngo.funding.commitment"].create(
+            {
+                "purchase_line_id": purchase_line.id,
+                "budget_line_id": budget_line.id,
+            }
+        )
 
         employee = new_test_user(
             self.env,
@@ -265,13 +301,13 @@ class TestFundingCommitment(ProcurementCase):
             company_ids=[(6, 0, [company_a.id])],
         )
 
-        restricted = self.env["ngo.funding.commitment"].with_user(
-            employee
-        ).with_context(allowed_company_ids=[company_a.id])
-
-        self.assertFalse(
-            restricted.search([("id", "=", commitment.id)])
+        restricted = (
+            self.env["ngo.funding.commitment"]
+            .with_user(employee)
+            .with_context(allowed_company_ids=[company_a.id])
         )
+
+        self.assertFalse(restricted.search([("id", "=", commitment.id)]))
 
         with self.assertRaises(AccessError):
             restricted.browse(commitment.id).read(["open_amount"])
@@ -287,42 +323,48 @@ class TestFundingCommitment(ProcurementCase):
             groups="base.group_user",
         )
 
-        restricted = self.env["ngo.funding.commitment"].with_user(
-            employee
-        )
+        restricted = self.env["ngo.funding.commitment"].with_user(employee)
 
         with self.assertRaises(AccessError):
             restricted.create({})
 
-        budget_line = self._funding_budget_line(
-            self.env.company, code="ACL_TEST"
+        budget_line = self._funding_budget_line(self.env.company, code="ACL_TEST")
+
+        vendor = self.env["res.partner"].create(
+            {
+                "name": "ACL Test Vendor",
+            }
+        )
+        purchase = self.env["purchase.order"].create(
+            {
+                "partner_id": vendor.id,
+                "company_id": self.env.company.id,
+            }
+        )
+        product = self.env["product.product"].create(
+            {
+                "name": "ACL Test Product",
+                "purchase_ok": True,
+            }
+        )
+        purchase_line = self.env["purchase.order.line"].create(
+            {
+                "order_id": purchase.id,
+                "product_id": product.id,
+                "name": "ACL Test Purchase",
+                "product_qty": 1,
+                "uom_id": self.env.ref("uom.product_uom_unit").id,
+                "price_unit": 100,
+                "date_planned": "2026-11-25 09:00:00",
+            }
         )
 
-        vendor = self.env["res.partner"].create({
-            "name": "ACL Test Vendor",
-        })
-        purchase = self.env["purchase.order"].create({
-            "partner_id": vendor.id,
-            "company_id": self.env.company.id,
-        })
-        product = self.env["product.product"].create({
-            "name": "ACL Test Product",
-            "purchase_ok": True,
-        })
-        purchase_line = self.env["purchase.order.line"].create({
-            "order_id": purchase.id,
-            "product_id": product.id,
-            "name": "ACL Test Purchase",
-            "product_qty": 1,
-            "uom_id": self.env.ref("uom.product_uom_unit").id,
-            "price_unit": 100,
-            "date_planned": "2026-11-25 09:00:00",
-        })
-
-        commitment = self.env["ngo.funding.commitment"].create({
-            "purchase_line_id": purchase_line.id,
-            "budget_line_id": budget_line.id,
-        })
+        commitment = self.env["ngo.funding.commitment"].create(
+            {
+                "purchase_line_id": purchase_line.id,
+                "budget_line_id": budget_line.id,
+            }
+        )
 
         restricted_record = commitment.with_user(employee)
 
@@ -340,35 +382,43 @@ class TestFundingCommitment(ProcurementCase):
         from odoo.exceptions import ValidationError
 
         company = self.env.company
-        budget_line = self._funding_budget_line(
-            company, code="NEGATIVE"
+        budget_line = self._funding_budget_line(company, code="NEGATIVE")
+
+        vendor = self.env["res.partner"].create(
+            {
+                "name": "Negative Balance Test Vendor",
+            }
+        )
+        purchase = self.env["purchase.order"].create(
+            {
+                "partner_id": vendor.id,
+                "company_id": company.id,
+            }
+        )
+        product = self.env["product.product"].create(
+            {
+                "name": "Negative Balance Test Product",
+                "purchase_ok": True,
+            }
+        )
+        purchase_line = self.env["purchase.order.line"].create(
+            {
+                "order_id": purchase.id,
+                "product_id": product.id,
+                "name": "Negative Balance Test",
+                "product_qty": 1,
+                "uom_id": self.env.ref("uom.product_uom_unit").id,
+                "price_unit": 100,
+                "date_planned": "2026-11-25 09:00:00",
+            }
         )
 
-        vendor = self.env["res.partner"].create({
-            "name": "Negative Balance Test Vendor",
-        })
-        purchase = self.env["purchase.order"].create({
-            "partner_id": vendor.id,
-            "company_id": company.id,
-        })
-        product = self.env["product.product"].create({
-            "name": "Negative Balance Test Product",
-            "purchase_ok": True,
-        })
-        purchase_line = self.env["purchase.order.line"].create({
-            "order_id": purchase.id,
-            "product_id": product.id,
-            "name": "Negative Balance Test",
-            "product_qty": 1,
-            "uom_id": self.env.ref("uom.product_uom_unit").id,
-            "price_unit": 100,
-            "date_planned": "2026-11-25 09:00:00",
-        })
-
-        commitment = self.env["ngo.funding.commitment"].create({
-            "purchase_line_id": purchase_line.id,
-            "budget_line_id": budget_line.id,
-        })
+        commitment = self.env["ngo.funding.commitment"].create(
+            {
+                "purchase_line_id": purchase_line.id,
+                "budget_line_id": budget_line.id,
+            }
+        )
 
         for field in (
             "committed_amount",
@@ -384,14 +434,14 @@ class TestFundingCommitment(ProcurementCase):
     def test_unapproved_purchase_orders_have_no_commitments(self):
         """Draft and approval-pending POs must not reserve NGO funding."""
         company = self.env.company
-        company.write({
-            "po_double_validation": "two_step",
-            "po_double_validation_amount": 1,
-        })
-
-        budget_line = self._funding_budget_line(
-            company, code="LIFECYCLE"
+        company.write(
+            {
+                "po_double_validation": "two_step",
+                "po_double_validation_amount": 1,
+            }
         )
+
+        budget_line = self._funding_budget_line(company, code="LIFECYCLE")
         order, line = self._purchase_line(company, price=100)
 
         Commitment = self.env["ngo.funding.commitment"]
@@ -424,10 +474,12 @@ class TestFundingCommitment(ProcurementCase):
         from odoo.tests.common import new_test_user
 
         company = self.env.company
-        company.write({
-            "po_double_validation": "two_step",
-            "po_double_validation_amount": 1,
-        })
+        company.write(
+            {
+                "po_double_validation": "two_step",
+                "po_double_validation_amount": 1,
+            }
+        )
 
         order, line = self._purchase_line(company, price=100)
 
@@ -461,8 +513,10 @@ class TestFundingCommitment(ProcurementCase):
         self.assertEqual(order.state, "purchase")
 
         self.assertFalse(
-            self.env["ngo.funding.commitment"].search([
-                ("purchase_line_id", "=", line.id),
-            ]),
+            self.env["ngo.funding.commitment"].search(
+                [
+                    ("purchase_line_id", "=", line.id),
+                ]
+            ),
             "Commitment creation is not enabled until funding policy is approved.",
         )

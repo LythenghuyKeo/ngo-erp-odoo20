@@ -86,18 +86,22 @@ class TestBudgetLineCurrency(FundingCase):
             project=self._project(code="CURRENCY-REGRESSION"),
         )
 
-        category = self.env["ngo.budget.category"].create({
-            "code": "CUR_REGRESSION",
-            "name": "Currency Regression",
-            "description": "Validate allocation currency inheritance",
-            "company_id": allocation.company_id.id,
-        })
+        category = self.env["ngo.budget.category"].create(
+            {
+                "code": "CUR_REGRESSION",
+                "name": "Currency Regression",
+                "description": "Validate allocation currency inheritance",
+                "company_id": allocation.company_id.id,
+            }
+        )
 
-        line = self.env["ngo.budget.line"].create({
-            "allocation_id": allocation.id,
-            "category_id": category.id,
-            "amount": 100,
-        })
+        line = self.env["ngo.budget.line"].create(
+            {
+                "allocation_id": allocation.id,
+                "category_id": category.id,
+                "amount": 100,
+            }
+        )
 
         self.assertTrue(line.exists())
         self.assertEqual(line.currency_id, allocation.currency_id)

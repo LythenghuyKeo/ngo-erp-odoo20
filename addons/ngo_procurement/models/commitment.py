@@ -94,8 +94,7 @@ class NgoFundingCommitment(models.Model):
             if purchase_company != funding_company:
                 raise ValidationError(
                     self.env._(
-                        "The purchase order and NGO budget line must belong "
-                        "to the same company."
+                        "The purchase order and NGO budget line must belong to the same company."
                     )
                 )
 
@@ -114,10 +113,7 @@ class NgoFundingCommitment(models.Model):
             "overbilled_amount",
         )
         for commitment in self:
-            if any(
-                commitment[field] < 0
-                for field in protected_fields
-            ):
+            if any(commitment[field] < 0 for field in protected_fields):
                 raise ValidationError(
                     self.env._(
                         "Commitment, release, open balance, and "
@@ -136,8 +132,7 @@ class NgoFundingCommitment(models.Model):
         if immutable_fields.intersection(vals):
             raise UserError(
                 self.env._(
-                    "A commitment's purchase line and budget line "
-                    "cannot be changed after creation."
+                    "A commitment's purchase line and budget line cannot be changed after creation."
                 )
             )
 
