@@ -35,13 +35,13 @@ def main(env):
     manager = new_test_user(
         env, login=f"race14_manager_{token}", groups="ngo_projects.group_ngo_project_manager"
     )
-    admin = new_test_user(env, login=f"race14_admin_{token}", groups="base.group_system")
 
     donor = env["res.partner"].create({"name": "NGO14 Race Donor", "is_donor": True})
     category = env["ngo.budget.category"].create(
         {
             "name": "NGO14 Race Category",
-            "code": f"RACE-{token}",
+            "code": f"RACE_{token.upper()}",
+            "description": "Disposable concurrency test category",
             "company_id": company_id,
         }
     )
@@ -68,7 +68,11 @@ def main(env):
             row.action_close()
         return row
 
+    project_sequence = 0
+
     def project():
+        nonlocal project_sequence
+        project_sequence += 1
         return (
             env["project.project"]
             .with_user(manager)
@@ -76,7 +80,7 @@ def main(env):
                 {
                     "name": "NGO14 Race Project",
                     "is_ngo_project": True,
-                    "ngo_code": f"RACE-{token}",
+                    "ngo_code": f"RACE-{token}-{project_sequence}",
                     "user_id": manager.id,
                     "company_id": company_id,
                     "ngo_budget_amount": 500,
@@ -137,13 +141,12 @@ def main(env):
                 elif operation == "cancel_allocation":
                     worker_env["ngo.project.grant.allocation"].browse(target).action_cancel()
                 elif operation == "return_allocation":
-                    worker_env["ngo.project.grant.allocation"].browse(target).action_return()
+                    worker_env["ngo.project.grant.allocation"].browse(
+                        target
+                    ).action_return_to_draft()
                 elif operation == "change_currency":
                     grant_row = worker_env["ngo.grant"].browse(target)
-                    grant_row.write({"legacy_approval": True})
-                    worker_env["ngo.grant"].write(
-                        grant_row, {"currency_id": env.ref("base.EUR").id}
-                    )
+                    grant_row.write({"currency_id": alternate_currency_id})
 
                 worker_env.flush_all()
                 cr.commit()
@@ -157,7 +160,7 @@ def main(env):
                 cr.rollback()
                 return "rejected"
 
-    def race(operations):
+    def race(operations, allow_expense_after_identity_change=False):
         barrier = Barrier(2)
         with ThreadPoolExecutor(max_workers=2) as pool:
             futures = [
@@ -167,21 +170,29 @@ def main(env):
             outcomes = [future.result(timeout=60) for future in futures]
         assert sorted(outcomes) == ["committed", "serialization_retry"], outcomes
         loser = outcomes.index("serialization_retry")
-        assert request(*operations[loser]) == "rejected", (
-            "Fresh request bypassed funding guard validation"
+        # A new expense may use a changed currency once no old expense existed.
+        expected_retry = (
+            "committed"
+            if allow_expense_after_identity_change and operations[loser][0] == "create_expense"
+            else "rejected"
+        )
+        assert request(*operations[loser]) == expected_retry, (
+            "Fresh request violated the current funding policy"
         )
         env.cr.rollback()
         env.invalidate_all()
         print(
             "NGO14_RACE_OK: "
             + "/".join(item[0] for item in operations)
-            + "; one commit, one serialization retry, fresh retry rejected"
+            + f"; one commit, one serialization retry, fresh retry {expected_retry}"
         )
 
     env.flush_all()
     env.cr.commit()
 
     shared_grant = grant()
+    env.flush_all()
+    env.cr.commit()
     expense_target_grant_only = {
         "grant_id": shared_grant.id,
         "project_id": False,
@@ -201,7 +212,8 @@ def main(env):
     shared_grant_2 = grant()
     shared_project = project()
     shared_allocation = allocation(shared_grant_2, shared_project)
-    shared_allocation.action_approve()
+    shared_allocation.with_user(approver).action_approve()
+    shared_allocation.with_user(approver).write({"decision_reason": "Concurrency test"})
     env.flush_all()
     env.cr.commit()
 
@@ -224,7 +236,8 @@ def main(env):
     shared_grant_3 = grant()
     shared_project_2 = project()
     shared_allocation_2 = allocation(shared_grant_3, shared_project_2)
-    shared_allocation_2.action_approve()
+    shared_allocation_2.with_user(approver).action_approve()
+    shared_allocation_2.with_user(approver).write({"decision_reason": "Concurrency test"})
     env.flush_all()
     env.cr.commit()
 
@@ -245,7 +258,15 @@ def main(env):
     )
 
     legacy_grant = grant()
-    legacy_grant.write({"legacy_approval": True})
+    # Reproduce historical approval without bypassing protected audit fields through RPC.
+    env.flush_all()
+    env.cr.execute("UPDATE ngo_grant SET legacy_approval = TRUE WHERE id = %s", (legacy_grant.id,))
+    legacy_grant.invalidate_recordset()
+    alternate_currency = env.ref("base.EUR")
+    if alternate_currency == env.company.currency_id:
+        alternate_currency = env.ref("base.USD")
+    alternate_currency.active = True
+    alternate_currency_id = alternate_currency.id
     env.flush_all()
     env.cr.commit()
 
@@ -261,9 +282,12 @@ def main(env):
     race(
         [
             ("create_expense", expense_target_legacy, requester.id),
-            ("change_currency", legacy_grant.id, admin.id),
-        ]
+            ("change_currency", legacy_grant.id, grant_manager.id),
+        ],
+        allow_expense_after_identity_change=True,
     )
+    expenses = env["ngo.expense.request"].search([("grant_id", "=", legacy_grant.id)])
+    assert expenses and all(row.currency_id == legacy_grant.currency_id for row in expenses)
 
     print("NGO14_CONCURRENCY_OK: all concurrency races preserved invariants")
 
