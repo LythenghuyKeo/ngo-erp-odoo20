@@ -10,7 +10,7 @@ BASE ?= origin/main
 ADDONS ?= ngo_grants,ngo_projects
 TEST_TAGS ?= /ngo_grants,/ngo_projects
 
-.PHONY: help setup compose-check build up start tools down ps logs restart upgrade test test-update lint format format-check validate devlog docs-check quality
+.PHONY: help setup compose-check build up start tools down ps logs restart upgrade test test-update lint format format-check validate devlog docs-check reconciliation-check quality
 
 help: ## Show available project commands
 	@awk 'BEGIN { FS = ":.*## " } /^[a-zA-Z_-]+:.*## / { printf "  make %-16s %s\n", $$1, $$2 }' $(MAKEFILE_LIST)
@@ -80,4 +80,8 @@ devlog: ## Create/refresh today's daily log from Git (DATE=YYYY-MM-DD for anothe
 docs-check: ## Fail if daily logs/task records drift from the real change (BASE=origin/main)
 	$(PYTHON) scripts/check_docs.py --base $(BASE)
 
-quality: lint format-check validate docs-check ## Run local lint, formatting, repository, and docs checks
+reconciliation-check: ## Validate NGO-16 sample and run standalone financial regressions
+	$(PYTHON) scripts/verify_ngo16_reconciliation.py
+	$(PYTHON) -m unittest discover -s scripts/tests -p 'test_ngo16_reconciliation.py' -v
+
+quality: lint format-check validate reconciliation-check docs-check ## Run local lint, formatting, repository, reconciliation, and docs checks
