@@ -26,3 +26,15 @@ make test-update COMPOSE='docker compose --project-directory /Users/bp-keo/Downl
 ```
 
 The temporary Compose override mounts this isolated checkout’s addons into the existing local Docker service configuration. Only a disposable database is used. A review-focused agent reviewed all changed code/docs, including security; no actionable findings remain. Fresh installation and the complete CI workflow will also run on the updated PR heads.
+
+## Follow-up: concurrency stage
+
+The first updated GitHub run passed static checks, fresh install, upgrade/history checks and NGO funding races, then exposed outdated fixtures in `scripts/check_ngo_expense_concurrency.py`. Fixed category code/description, unique project codes, committed setup rows for independent cursors, allocation decision names/reasons, and historical currency fixtures. The currency case accepts a new expense after an otherwise valid currency change only when no prior expense existed, then verifies the expense and grant currency match. Other retries remain rejected.
+
+Executed against the disposable test database:
+
+```bash
+docker compose --project-directory /Users/bp-keo/Downloads/odoo20-ngo-starter -f /Users/bp-keo/Downloads/odoo20-ngo-starter/compose.yaml -f /private/tmp/ngo-ci-override.yaml run --rm -T odoo odoo shell -d ngo_test_ci62_final --no-http --stop-after-init < scripts/check_ngo_expense_concurrency.py
+```
+
+Result: all four scenarios passed and printed NGO14_CONCURRENCY_OK. The initial local execution exposed the currency retry expectation and was corrected before this passing run.
