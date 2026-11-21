@@ -57,7 +57,7 @@ class TestExpensePermissions(FundingCase):
 
     def test_expense_when_requester_also_grant_approver_still_sees_only_own(self):
         """Test that grant approver role does not widen expense visibility."""
-        expense1 = self._expense(user=self.requester)
+        expense1 = self._expense(user=self.requester_grant_approver)
         self._model("ngo.expense.request", self.other_requester, self.company_a).create(
             {
                 "grant_id": self._grant().id,
