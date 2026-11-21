@@ -77,13 +77,18 @@ class ExpenseRequest(models.Model):
     def create(self, vals_list):
         prepared = []
         for vals in vals_list:
-            values = dict(vals)
+            required_fields = ("grant_id", "category_id", "expense_date", "description", "amount")
+            values = self.default_get([name for name in required_fields if name not in vals])
+            values.update(vals)
             if values.get("requester_id", self.env.uid) != self.env.uid:
                 raise AccessError(_("Expense requests are always filed by the current user."))
             if self.DERIVED.intersection(values):
                 raise AccessError(_("Company and currency come from the grant."))
             if values.get("state", "draft") != "draft":
                 raise UserError(_("Expense requests start as drafts."))
+            for field_name in ("grant_id", "category_id", "expense_date", "description"):
+                if not values.get(field_name):
+                    raise ValidationError(_("Expense field %s is required.", field_name))
             values["requester_id"] = self.env.uid
             self._check_amount_value(values.get("amount"))
             prepared.append(values)

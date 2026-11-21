@@ -8,7 +8,9 @@ class TestExpenseBudgetNeutrality(FundingCase):
         """Take a budget snapshot excluding ngo_funding_revision (lock token)."""
         self.env.invalidate_all()
         snapshot = {
-            "grant": grant.read(["ngo_allocated_amount", "ngo_remaining_amount", "amount"])[0],
+            "grant": grant.with_user(self.manager).read(
+                ["ngo_allocated_amount", "ngo_remaining_amount", "amount"]
+            )[0],
         }
         if project:
             snapshot["project"] = project.read(
@@ -34,7 +36,7 @@ class TestExpenseBudgetNeutrality(FundingCase):
             {
                 "grant_id": grant.id,
                 "category_id": self.category_a.id,
-                "amount": grant.ngo_remaining_amount,
+                "amount": 100,
                 "expense_date": "2026-05-15",
                 "description": "Grant-only expense",
             }
@@ -50,7 +52,7 @@ class TestExpenseBudgetNeutrality(FundingCase):
                 "grant_id": grant.id,
                 "project_id": project.id,
                 "category_id": self.category_a.id,
-                "amount": allocation.ngo_remaining_amount,
+                "amount": allocation.amount,
                 "expense_date": "2026-05-15",
                 "description": "Project-linked expense",
             }
@@ -61,7 +63,7 @@ class TestExpenseBudgetNeutrality(FundingCase):
         self.assertEqual(after_both["project"], baseline["project"])
         self.assertEqual(after_both["allocation"], baseline["allocation"])
 
-        grant_only_expense.write({"amount": grant.ngo_remaining_amount / 2})
+        grant_only_expense.write({"amount": 50})
 
         after_edit = self._budget_snapshot(grant, project, allocation)
         self.assertEqual(after_edit["grant"], baseline["grant"])

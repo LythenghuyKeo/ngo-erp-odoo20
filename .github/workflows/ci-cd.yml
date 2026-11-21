@@ -82,10 +82,10 @@ jobs:
             odoo shell -d ngo_test_ngo11_fresh --no-http --stop-after-init \
             < scripts/check_ngo_expense_concurrency.py
       - name: Container logs on failure
-        if: failure()
+        if: failure() && hashFiles('.env') != ''
         run: docker compose -f compose.yaml logs --no-color --tail=150 db
       - name: Clean up containers
-        if: always()
+        if: always() && hashFiles('.env') != ''
         run: docker compose -f compose.yaml down -v --remove-orphans
 
   publish-image:
