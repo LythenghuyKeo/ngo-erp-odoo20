@@ -11,10 +11,8 @@ class TestExpenseFundingGuards(FundingCase):
         grant = self._grant()
         self._expense(grant=grant)
 
-        with self.assertRaises(UserError):
-            self._model("ngo.grant", self.grant_manager, self.company_a).write(
-                grant, {"state": "closed"}
-            )
+        with self.assertRaisesRegex(UserError, "draft expense"):
+            grant.action_close()
 
         expenses = self.env["ngo.expense.request"].search([("grant_id", "=", grant.id)])
         expenses.unlink()
@@ -30,12 +28,13 @@ class TestExpenseFundingGuards(FundingCase):
         self._as_approver(allocation).action_approve()
 
         self._expense(grant=grant, project=project)
+        self._as_approver(allocation).write({"decision_reason": "Test decision"})
 
         with self.assertRaises(UserError):
             self._as_approver(allocation).action_cancel()
 
         with self.assertRaises(UserError):
-            self._as_approver(allocation).action_return()
+            self._as_approver(allocation).action_return_to_draft()
 
         self.assertEqual(allocation.state, "approved")
 
@@ -48,6 +47,7 @@ class TestExpenseFundingGuards(FundingCase):
 
         self._expense(grant=grant, project=False)
 
+        self._as_approver(allocation).write({"decision_reason": "Funding no longer needed"})
         self._as_approver(allocation).action_cancel()
         self.assertEqual(allocation.state, "cancelled")
 
@@ -112,3 +112,19 @@ class TestExpenseFundingGuards(FundingCase):
             self._model("ngo.grant", self.grant_manager, self.company_a).write(
                 grant, {"start_date": "2026-06-01"}
             )
+
+    def test_grant_period_when_cleared_with_hidden_draft_rejects_without_details(self):
+        grant = self._legacy_grant()
+        self._expense(grant=grant, user=self.other_requester)
+        for field_name in ("start_date", "end_date"):
+            with self.assertRaises(UserError) as error:
+                grant.write({field_name: False})
+            self.assertNotIn("2026-05-15", str(error.exception))
+
+    def test_grant_period_when_batch_updated_validates_each_grant(self):
+        first = self._legacy_grant()
+        second = self._legacy_grant()
+        self._expense(grant=first)
+        self._expense(grant=second)
+        (first | second).write({"start_date": "2026-02-01"})
+        self.assertEqual(first.start_date, second.start_date)
