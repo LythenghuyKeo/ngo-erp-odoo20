@@ -69,16 +69,18 @@ class TestExpenseRequest(FundingCase):
 
     def test_expense_when_grant_has_no_company_or_incomplete_period_rejects(self):
         """Test validation of grant company and period."""
-        grant = self._grant()
+        grant = self._legacy_grant()
+        # Reproduce an unassigned historical grant, which normal writes cannot create.
+        self.env.flush_all()
+        self.env.cr.execute("UPDATE ngo_grant SET company_id = NULL WHERE id = %s", (grant.id,))
+        grant.invalidate_recordset()
+        # The company access boundary rejects this before link validation runs.
+        with self.assertRaises(AccessError):
+            self._expense(grant=grant)
 
+        grant.write({"company_id": self.company_a.id, "start_date": False, "end_date": False})
         with self.assertRaises(ValidationError):
-            self._expense(grant=grant, expense_date="2026-05-15")
-
-        self._model("ngo.grant", self.grant_manager, self.company_a).write(
-            grant, {"start_date": None, "end_date": None}
-        )
-        with self.assertRaises(ValidationError):
-            self._expense(grant=grant, expense_date="2026-05-15")
+            self._expense(grant=grant)
 
     def test_expense_when_requester_edits_own_draft_fields_succeeds(self):
         """Test that requester can edit draft fields."""
@@ -168,14 +170,14 @@ class TestExpenseRequest(FundingCase):
         with self.assertRaises(ValidationError):
             self._expense(grant=grant, category=self.category_b)
 
-        self.category_a.active = False
+        self.category_a.with_user(self.grant_manager).write({"active": False})
         with self.assertRaises(ValidationError):
             self._expense(grant=grant, category=self.category_a)
 
     def test_expense_when_category_archived_existing_draft_stays_editable(self):
         """Test that archived categories stay on existing drafts."""
         expense = self._expense(category=self.category_a)
-        self.category_a.active = False
+        self.category_a.with_user(self.grant_manager).write({"active": False})
 
         expense.write({"amount": 60})
         self.assertEqual(expense.amount, 60)
@@ -304,4 +306,4 @@ class TestExpenseRequest(FundingCase):
         )
         self.assertEqual(len(accesses), 1)
         access = accesses[0]
-        self.assertIn("draft", access.domain_force)
+        self.assertIn("draft", access.domain)
