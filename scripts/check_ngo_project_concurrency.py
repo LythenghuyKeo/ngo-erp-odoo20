@@ -217,8 +217,12 @@ def main(env):
                 for operation, row_id, user_id in operations
             ]
             outcomes = [future.result(timeout=60) for future in futures]
-        assert sorted(outcomes) == ["committed", "serialization_retry"], outcomes
-        loser = outcomes.index("serialization_retry")
+        # Native company/access constraints can reject the losing request directly
+        # before PostgreSQL reports a serialization conflict. Both preserve the
+        # invariant; still require exactly one commit and a rejected fresh retry.
+        assert outcomes.count("committed") == 1, outcomes
+        loser = next(index for index, outcome in enumerate(outcomes) if outcome != "committed")
+        assert outcomes[loser] in {"serialization_retry", "rejected"}, outcomes
         assert request(*operations[loser]) == "rejected", (
             "Fresh request bypassed funding capacity or source-identity validation"
         )
@@ -230,7 +234,7 @@ def main(env):
         print(
             "NGO11_RACE_REQUESTS_OK: "
             + "/".join(item[0] for item in operations)
-            + "; one commit, one serialization retry, fresh retry rejected"
+            + f"; one commit, loser {outcomes[loser]}, fresh retry rejected"
         )
 
     shared_grant = grant()
