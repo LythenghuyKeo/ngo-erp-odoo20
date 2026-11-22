@@ -65,3 +65,22 @@ permission, batch, legacy-invalid-data and budget-neutrality tests provide the
 executed evidence. Final approval/reservation and submitted resolution are deferred.
 
 `docs/architecture.md` documents the submission boundary; `README.md` describes usage.
+
+
+## CI documentation correction
+
+The first PR run failed before Odoo installation: the same-day generated log includes
+NGO-17 entries inherited from the dependency branch. Local checks against main did
+not reproduce the narrower PR-base comparison. Reproduced with
+`python3 scripts/check_docs.py --base origin/feat/ngo-17-grant-budget-allocation`.
+
+`scripts/check_docs.py` now permits generated paths already documented in the merge
+base, while new paths must still belong to the actual diff. It preserves the shared
+daily history without removing documentation safeguards. Added real disposable Git
+history regressions in `scripts/tests/test_check_docs.py`: inherited paths succeed,
+new unrelated paths fail, a new daily log cannot inherit another log's paths, and
+undocumented code fails. `Makefile` and `.github/workflows/ci-cd.yml` run these tests.
+
+`python3 -m unittest discover -s scripts/tests -v`: passed, four tests.
+Application code is unchanged; earlier Odoo results remain the implementation evidence.
+Final CI-base quality checks and independent review are recorded in the daily log.

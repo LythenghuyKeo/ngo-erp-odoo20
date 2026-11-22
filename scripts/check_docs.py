@@ -5,8 +5,8 @@ Rules, applied to the changes between the merge base with --base and the working
    daily log (docs/daily/) or task record (docs/tasks/).
 2. Every backticked repo path in a changed daily log or task record must exist,
    or be a file deleted on this branch.
-3. Every file listed in a changed daily log's generated block must actually be
-   changed on this branch.
+3. Newly listed files in a changed daily log's generated block must actually be
+   changed on this branch; entries inherited from the merge base remain valid.
 4. A changed daily log or task record must not contain unfilled `TODO:` placeholders.
 """
 
@@ -71,12 +71,22 @@ def generated_paths(text: str) -> set[str]:
     return {p for p in PATH_PATTERN.findall(section) if is_repo_path(p)}
 
 
+def inherited_generated_paths(base: str, doc: str) -> set[str]:
+    """Keep same-day history already documented in the PR's merge base."""
+    try:
+        return generated_paths(git("show", f"{base}:{doc}"))
+    except subprocess.CalledProcessError:
+        # New logs have no inherited entries; all their paths must be in this diff.
+        return set()
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--base", default="origin/main", help="Ref to compare against")
     args = parser.parse_args()
 
     changed, deleted = changed_files(args.base)
+    merge_base = git("merge-base", args.base, "HEAD").strip()
     docs = sorted(
         p for p in changed if p.startswith(LOG_DIRS) and p.endswith(".md") and p not in deleted
     )
@@ -94,7 +104,7 @@ def main() -> int:
             mentioned.add(path)
             if not (ROOT / path).exists() and path not in deleted:
                 errors.append(f"{doc}: references `{path}`, which does not exist")
-        for path in generated_paths(text) - changed:
+        for path in generated_paths(text) - changed - inherited_generated_paths(merge_base, doc):
             errors.append(f"{doc}: generated block lists `{path}`, which is not changed here")
 
     for path in code:

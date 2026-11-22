@@ -72,6 +72,7 @@ format-check: ## Check Ruff formatting without changing files
 
 validate: ## Validate addon metadata and compile Python sources
 	$(PYTHON) scripts/validate_repo.py
+	$(PYTHON) -m unittest discover -s scripts/tests -v
 	$(PYTHON) -m compileall -q addons scripts
 
 devlog: ## Create/refresh today's daily log from Git (DATE=YYYY-MM-DD for another day)
