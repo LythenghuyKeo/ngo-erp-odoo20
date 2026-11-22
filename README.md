@@ -158,8 +158,8 @@ Copies/templates require a new code and never carry allocations.
 
 **Project activation remains deferred** in this phase: NGO projects stay Draft even
 when funding is approved. Allocations represent funding ceilings, not cash balances
-or spending authority. Expense approvals, category budgets, commitments and FX are
-not implemented. See the [NGO-11 phased design](docs/design/ngo-11-project-registry.md).
+or spending authority. Expense approvals, commitments and FX remain outside this phase; category budget
+approval is described in the NGO-17 section below. See the [NGO-11 phased design](docs/design/ngo-11-project-registry.md).
 
 ## 3. Daily development commands
 
@@ -316,3 +316,27 @@ Odoo attachments and filestore live in `odoo_data`, while relational data lives 
 - [Official Docker Compose documentation](https://docs.docker.com/compose/)
 
 **Definition of done for a junior developer:** setup reproducible on a clean machine, testable business rule, access control considered, reviewable PR, updated documentation, and green CI.
+
+
+## NGO-17 category budget approval
+
+On the NGO-13 baseline, NGO Projects owns categories and budget lines. Assigned NGO
+Project Managers prepare Draft lines under Grant Allocations; Funding Approvers
+approve them individually or in an atomic batch. Budget Lines provides Approve,
+Return to Draft, Cancel, Close, Reopen and Review Legacy Authority actions.
+Every action except ordinary approval requires a decision reason. Previously
+approved drafts can be amended only by Funding Approvers. Self-approval needs both
+preparation and funding roles. Grant-only roles do not authorize budget operations.
+
+Approved and Closed lines count against allocation capacity; Close freezes rather
+than releases the ceiling. Return or Cancel releases category authority. Allocation
+withdrawal is blocked until its authorized category budgets are withdrawn. Allocation
+forms show Budgeted Amount and Unbudgeted Amount separately from grant authority.
+These figures do not represent expenditure availability or cash.
+
+Legacy Approved/Closed lines retain their amounts and states with Needs Review set.
+They count conservatively but are not verified spending authority. A Funding Approver
+must review them with a reason or withdraw them to Draft for correction. Archived
+categories retain history; fresh approval requires an active category. Existing
+expense requests remain budget-neutral. See the
+[NGO-17 design](docs/design/ngo-17-grant-budget-allocation.md) for migration and recovery.

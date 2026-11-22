@@ -14,6 +14,7 @@ PROTECTED = frozenset(
         "company_id",
         "currency_id",
         "event_ids",
+        "budget_line_ids",
     }
 )
 
@@ -49,6 +50,40 @@ class NgoProjectGrantAllocation(models.Model):
         "ngo.project.grant.event", "allocation_id", readonly=True, copy=False
     )
 
+    budget_line_ids = fields.One2many("ngo.budget.line", "allocation_id", readonly=True, copy=False)
+    ngo_budgeted_amount = fields.Monetary(
+        compute="_compute_budget_totals", currency_field="currency_id"
+    )
+    ngo_unbudgeted_amount = fields.Monetary(
+        compute="_compute_budget_totals", currency_field="currency_id"
+    )
+
+    @api.depends("budget_line_ids.amount", "budget_line_ids.state", "amount")
+    def _compute_budget_totals(self):
+        for allocation in self:
+            allocation.ngo_budgeted_amount = sum(
+                allocation.budget_line_ids.filtered(
+                    lambda line: line.state in {"approved", "closed"}
+                ).mapped("amount")
+            )
+            allocation.ngo_unbudgeted_amount = allocation.amount - allocation.ngo_budgeted_amount
+
+    def _check_budget_children(self, amount=None, withdrawing=False):
+        held = self.env["ngo.budget.line"]._held(self.ids)
+        for allocation in self:
+            children = held.filtered(lambda line: line.allocation_id == allocation)
+            if children and (withdrawing or allocation.state != "approved"):
+                raise UserError(
+                    self.env._(
+                        "Withdraw authorized category budgets before returning or cancelling the allocation."
+                    )
+                )
+            ceiling = allocation.amount if amount is None else amount
+            if allocation.currency_id.compare_amounts(sum(children.mapped("amount")), ceiling) > 0:
+                raise ValidationError(
+                    self.env._("Allocation cannot be less than authorized category budgets.")
+                )
+
     _grant_project_unique = models.Constraint(
         "UNIQUE(grant_id, project_id)",
         "A grant/project pair already exists; amend its retained allocation.",
@@ -79,6 +114,7 @@ class NgoProjectGrantAllocation(models.Model):
                 "default_company_id",
                 "default_currency_id",
                 "default_event_ids",
+                "default_budget_line_ids",
                 "default_decision_reason",
             }
         }
@@ -138,6 +174,8 @@ class NgoProjectGrantAllocation(models.Model):
         if "decision_reason" in vals and not self.env.su:
             check_funding_approver(self.env)
         self._lock()
+        if "amount" in vals:
+            self._check_budget_children(amount=vals["amount"])
         result = super().write(vals)
         self._validate_integrity()
         return result
@@ -183,6 +221,7 @@ class NgoProjectGrantAllocation(models.Model):
                 )
         if not self:
             return
+        self._check_budget_children()
         # Complete integrity totals must not depend on caller filters. These sudo
         # reads return only success or generic validation errors, never hidden sums.
         all_allocations = (
@@ -230,6 +269,8 @@ class NgoProjectGrantAllocation(models.Model):
                 raise UserError(
                     self.env._("Approval requires an Active grant and a non-archived NGO project.")
                 )
+        if action in {"cancel", "return"}:
+            self._check_budget_children(withdrawing=True)
         self._validate_integrity()
         actor_id, decided_on = self.env.uid, fields.Datetime.now()
         # Determine prospective totals BEFORE changing anything, so invalid batches

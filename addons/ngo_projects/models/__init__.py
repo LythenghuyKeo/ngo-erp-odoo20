@@ -1,6 +1,7 @@
 from . import allocation as allocation
 from . import allocation_event as allocation_event
 from . import budget as budget
+from . import budget_event as budget_event
 from . import funding_policy as funding_policy
 from . import grant as grant
 from . import parent_guards as parent_guards
