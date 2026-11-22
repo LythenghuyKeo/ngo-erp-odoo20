@@ -332,3 +332,18 @@ must integrate amendment/cancellation guards before using these allocation limit
 See [NGO-11 design](design/ngo-11-project-registry.md) for roles, migration and
 scope, and its [task record](tasks/2026-11-08-ngo-11-project-registry.md) for actual
 verification results.
+
+
+## NGO-17 budget authority
+
+The NGO-13 baseline's `ngo.budget.line` remains in NGO Projects and references one
+allocation and category, unique at database level. Categories also remain there for
+baseline compatibility, differing from NGO-12's proposed ownership. Funding Approvers
+authorize category budgets through server-side decisions; `ngo.budget.event` retains
+immutable snapshots. Company and allocation-parent access boundaries apply to both.
+Approved/Closed (including legacy-held) budgets consume allocation authority. Parent
+withdrawals and reductions cannot invalidate these ceilings. Existing funding locks
+serialize changes with parent mutations; category row locks protect selection against
+archival. Displayed totals use normal access; private complete integrity reads never
+return hidden records or sums. No accounting or reservation system is added.
+See [NGO-17 design](design/ngo-17-grant-budget-allocation.md).

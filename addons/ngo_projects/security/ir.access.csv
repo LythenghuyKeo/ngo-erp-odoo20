@@ -22,5 +22,13 @@ ngo_event_allocation_boundary,Funding event parent read boundary,ngo.project.gra
 ngo_event_viewer,Funding decision history viewer,ngo.project.grant.event,ngo_projects.group_ngo_project_viewer,r,
 ngo_budget_category_viewer,Budget category viewer,ngo.budget.category,ngo_grants.group_grant_viewer,r,
 ngo_budget_category_manager,Budget category manager,ngo.budget.category,ngo_grants.group_grant_manager,cru,
-ngo_budget_line_viewer,Budget line viewer,ngo.budget.line,ngo_grants.group_grant_viewer,r,
-ngo_budget_line_manager,Budget line manager,ngo.budget.line,ngo_grants.group_grant_manager,cru,
+ngo_budget_category_company,Budget category enabled company,ngo.budget.category,,crud,"[('company_id', 'in', company_ids)]"
+ngo_budget_company,Budget enabled company,ngo.budget.line,,crud,"[('company_id', 'in', company_ids)]"
+ngo_budget_parent,Budget accessible allocation,ngo.budget.line,,crud,"[('allocation_id', 'access', 'read')]"
+ngo_budget_preparer,Budget assigned preparer,ngo.budget.line,,cud,"[] if not user.share and user.has_group('ngo_projects.group_funding_approver') else ([('project_id.user_id', '=', user.id)] if not user.share and user.has_group('ngo_projects.group_ngo_project_manager') else [('id', '=', False)])"
+ngo_budget_line_viewer,Budget line viewer,ngo.budget.line,ngo_projects.group_ngo_project_viewer,r,
+ngo_budget_line_manager,Budget line assigned manager,ngo.budget.line,ngo_projects.group_ngo_project_manager,crud,"[('project_id.user_id', '=', user.id)]"
+ngo_budget_line_approver,Budget decision authority,ngo.budget.line,ngo_projects.group_funding_approver,ru,
+ngo_budget_event_company,Budget event company,ngo.budget.event,,crud,"[('company_id', 'in', company_ids)]"
+ngo_budget_event_parent,Budget event accessible parent,ngo.budget.event,,crud,"[('budget_id', 'access', 'read')]"
+ngo_budget_event_viewer,Budget decision reader,ngo.budget.event,ngo_projects.group_ngo_project_viewer,r,

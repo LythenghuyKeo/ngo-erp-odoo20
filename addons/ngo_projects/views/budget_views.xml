@@ -59,6 +59,10 @@
         <field name="model">ngo.budget.line</field>
         <field name="arch" type="xml">
             <list string="Budget Lines">
+                <header>
+                    <button name="action_approve" string="Approve Selected" type="object"
+                            groups="ngo_projects.group_funding_approver"/>
+                </header>
                 <field name="grant_id"/>
                 <field name="project_id"/>
                 <field name="category_id"/>
@@ -74,21 +78,42 @@
         <field name="model">ngo.budget.line</field>
         <field name="arch" type="xml">
             <form string="Budget Line">
+                <header>
+                    <button name="action_approve" string="Approve" type="object" groups="ngo_projects.group_funding_approver" invisible="state != 'draft'"/>
+                    <button name="action_return_to_draft" string="Return to Draft" type="object" groups="ngo_projects.group_funding_approver" invisible="state not in ['approved', 'cancelled'] and not legacy_review_required"/>
+                    <button name="action_cancel" string="Cancel" type="object" groups="ngo_projects.group_funding_approver" invisible="state not in ['draft', 'approved'] or legacy_review_required"/>
+                    <button name="action_close" string="Close" type="object" groups="ngo_projects.group_funding_approver" invisible="state != 'approved' or legacy_review_required"/>
+                    <button name="action_reopen" string="Reopen" type="object" groups="ngo_projects.group_funding_approver" invisible="state != 'closed' or legacy_review_required"/>
+                    <button name="action_review_legacy" string="Review Legacy Authority" type="object" groups="ngo_projects.group_funding_approver" invisible="not legacy_review_required"/>
+                    <field name="state" widget="statusbar"/>
+                </header>
                 <sheet>
                     <group>
-                        <field name="allocation_id"/>
+                        <field name="allocation_id" readonly="id"/>
                         <field name="grant_id" readonly="1"/>
                         <field name="project_id" readonly="1"/>
                     </group>
                     <group>
-                        <field name="category_id"/>
+                        <field name="category_id" readonly="id"/>
                         <field name="company_id" readonly="1"/>
                     </group>
                     <group>
-                        <field name="amount"/>
+                        <field name="amount" readonly="state != 'draft'"/>
                         <field name="currency_id" readonly="1"/>
-                        <field name="state"/>
+                        <field name="legacy_review_required" readonly="1"/>
+                        <field name="ever_approved" invisible="1"/>
+                        <field name="approved_by"/>
+                        <field name="approved_on"/>
+                        <field name="decision_reason" groups="ngo_projects.group_funding_approver"/>
                     </group>
+                    <field name="event_ids" readonly="1">
+                        <list create="0" edit="0" delete="0">
+                            <field name="decided_on"/><field name="actor_id"/>
+                            <field name="action"/><field name="old_state"/><field name="new_state"/>
+                            <field name="amount"/><field name="currency_id"/>
+                            <field name="was_legacy"/><field name="reason"/>
+                        </list>
+                    </field>
                 </sheet>
             </form>
         </field>
@@ -104,7 +129,9 @@
                 <field name="category_id"/>
                 <field name="state"/>
                 <filter name="filter_draft" string="Draft" domain="[('state', '=', 'draft')]"/>
-                <filter name="filter_approved" string="Approved" domain="[('state', '=', 'approved')]"/>
+                <filter name="filter_approved" string="Authorized ceilings" domain="[('state', 'in', ['approved', 'closed'])]"/>
+                <filter name="filter_legacy" string="Needs Review" domain="[('legacy_review_required', '=', True)]"/>
+                <filter name="filter_cancelled" string="Cancelled" domain="[('state', '=', 'cancelled')]"/>
             </search>
         </field>
     </record>
@@ -119,5 +146,5 @@
     <menuitem id="menu_ngo_budget_categories" name="Budget Categories"
               parent="ngo_grants.menu_ngo_root" action="action_ngo_budget_category" sequence="20"/>
     <menuitem id="menu_ngo_budget_lines" name="Budget Lines"
-              parent="ngo_grants.menu_ngo_root" action="action_ngo_budget_line" sequence="30"/>
+              parent="ngo_grants.menu_ngo_root" action="action_ngo_budget_line" groups="ngo_projects.group_ngo_project_viewer" sequence="30"/>
 </odoo>

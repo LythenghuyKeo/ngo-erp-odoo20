@@ -59,3 +59,28 @@ def validate_budget_line_amount(amount: float) -> None:
     """Validate budget line amount is non-negative and finite."""
     if not isfinite(amount) or amount < 0:
         raise ValueError("Budget line amount must be non-negative and finite")
+
+
+BUDGET_TARGETS = {
+    ("draft", "approve"): "approved",
+    ("draft", "cancel"): "cancelled",
+    ("approved", "cancel"): "cancelled",
+    ("approved", "return"): "draft",
+    ("cancelled", "return"): "draft",
+    ("approved", "close"): "closed",
+    ("closed", "reopen"): "approved",
+}
+
+
+def next_budget_state(state, action, legacy=False):
+    """Return an authorized transition; legacy authority can be reviewed/withdrawn."""
+    if legacy:
+        if state in {"approved", "closed"} and action == "review":
+            return state
+        if state in {"approved", "closed"} and action == "return":
+            return "draft"
+        raise ValueError("Review or withdraw the legacy budget before other decisions.")
+    try:
+        return BUDGET_TARGETS[state, action]
+    except KeyError as exc:
+        raise ValueError("Invalid budget decision for its current state.") from exc

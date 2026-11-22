@@ -167,7 +167,7 @@ class TestExpenseRequest(FundingCase):
         """Test category company matching and archive status."""
         grant = self._grant(company=self.company_a)
 
-        with self.assertRaises(ValidationError):
+        with self.assertRaises(AccessError):
             self._expense(grant=grant, category=self.category_b)
 
         self.category_a.with_user(self.grant_manager).write({"active": False})
