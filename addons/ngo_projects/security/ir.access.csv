@@ -32,3 +32,13 @@ ngo_budget_line_approver,Budget decision authority,ngo.budget.line,ngo_projects.
 ngo_budget_event_company,Budget event company,ngo.budget.event,,crud,"[('company_id', 'in', company_ids)]"
 ngo_budget_event_parent,Budget event accessible parent,ngo.budget.event,,crud,"[('budget_id', 'access', 'read')]"
 ngo_budget_event_viewer,Budget decision reader,ngo.budget.event,ngo_projects.group_ngo_project_viewer,r,
+ngo_funding_schedule_company,Funding schedule company boundary,ngo.funding.schedule,,crud,"[('company_id', 'in', company_ids)]"
+ngo_funding_schedule_parent,Funding schedule accessible grant boundary,ngo.funding.schedule,,crud,"[('grant_id', 'access', 'read')]"
+ngo_funding_schedule_viewer,Funding schedule viewer,ngo.funding.schedule,ngo_grants.group_grant_viewer,r,
+ngo_funding_schedule_manager,Funding schedule manager,ngo.funding.schedule,ngo_grants.group_grant_manager,cru,
+ngo_funding_receipt_company,Funding receipt company boundary,ngo.funding.receipt,,crud,"[('company_id', 'in', company_ids)]"
+ngo_funding_receipt_parent,Funding receipt accessible grant boundary,ngo.funding.receipt,,crud,"[('grant_id', 'access', 'read')]"
+ngo_funding_receipt_viewer,Funding receipt viewer,ngo.funding.receipt,ngo_grants.group_grant_viewer,r,
+ngo_funding_receipt_manager,Funding receipt manager,ngo.funding.receipt,ngo_grants.group_grant_manager,cru,
+ngo_funding_receipt_reverse_wizard,Funding receipt reverse wizard,ngo.funding.receipt.reverse.wizard,ngo_grants.group_grant_manager,cru,
+ngo_funding_schedule_cancel_wizard,Funding schedule cancel wizard,ngo.funding.schedule.cancel.wizard,ngo_grants.group_grant_manager,cru,
