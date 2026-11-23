@@ -3,6 +3,8 @@ from . import allocation_event as allocation_event
 from . import budget as budget
 from . import budget_event as budget_event
 from . import funding_policy as funding_policy
+from . import funding_receipt as funding_receipt
+from . import funding_schedule as funding_schedule
 from . import grant as grant
 from . import parent_guards as parent_guards
 from . import portal_guard as portal_guard

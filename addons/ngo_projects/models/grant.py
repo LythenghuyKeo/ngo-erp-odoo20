@@ -6,6 +6,8 @@ from odoo.exceptions import AccessError, UserError, ValidationError
 
 from .access import NGO_VIEWER
 
+GRANT_VIEWER = "ngo_grants.group_grant_viewer"
+
 
 class NgoGrant(models.Model):
     _inherit = "ngo.grant"
@@ -30,6 +32,38 @@ class NgoGrant(models.Model):
         groups=NGO_VIEWER,
     )
     ngo_funding_revision = fields.Integer(readonly=True, copy=False)
+    schedule_ids = fields.One2many(
+        "ngo.funding.schedule",
+        "grant_id",
+        readonly=True,
+        copy=False,
+        groups=GRANT_VIEWER,
+    )
+    receipt_ids = fields.One2many(
+        "ngo.funding.receipt",
+        "grant_id",
+        readonly=True,
+        copy=False,
+        groups=GRANT_VIEWER,
+    )
+    funding_expected_total = fields.Monetary(
+        compute="_compute_funding_totals",
+        currency_field="currency_id",
+        groups=GRANT_VIEWER,
+        help="Sum of planned donor installments. A forecast, never received cash or spending authority.",
+    )
+    funding_received_total = fields.Monetary(
+        compute="_compute_funding_totals",
+        currency_field="currency_id",
+        groups=GRANT_VIEWER,
+        help="Sum of received, non-reversed donor receipts. Does not raise spending authority.",
+    )
+    funding_outstanding = fields.Monetary(
+        compute="_compute_funding_totals",
+        currency_field="currency_id",
+        groups=GRANT_VIEWER,
+        help="Grant award minus received funding, floored at zero.",
+    )
 
     @api.depends("allocation_ids.amount", "allocation_ids.state", "amount")
     def _compute_ngo_allocation(self):
@@ -38,6 +72,28 @@ class NgoGrant(models.Model):
                 grant.allocation_ids.filtered(lambda a: a.state == "approved").mapped("amount")
             )
             grant.ngo_remaining_amount = grant.amount - grant.ngo_allocated_amount
+
+    @api.depends(
+        "schedule_ids.amount",
+        "schedule_ids.state",
+        "receipt_ids.amount",
+        "receipt_ids.state",
+        "amount",
+        "currency_id",
+    )
+    def _compute_funding_totals(self):
+        for grant in self:
+            grant.funding_expected_total = sum(
+                grant.schedule_ids.filtered(lambda s: s.state == "planned").mapped("amount")
+            )
+            received = sum(
+                grant.receipt_ids.filtered(lambda r: r.state == "received").mapped("amount")
+            )
+            grant.funding_received_total = received
+            outstanding = grant.amount - received
+            grant.funding_outstanding = (
+                outstanding if grant.currency_id.compare_amounts(outstanding, 0) > 0 else 0.0
+            )
 
     @api.model_create_multi
     def create(self, vals_list):
