@@ -1,6 +1,6 @@
 {
     "name": "NGO Expense Requests",
-    "version": "20.0.1.0.0",
+    "version": "20.0.1.1.0",
     "category": "Accounting",
     "author": "NGO ERP Contributors",
     "license": "LGPL-3",

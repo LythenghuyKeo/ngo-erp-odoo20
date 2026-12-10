@@ -11,7 +11,7 @@ class TestExpenseFundingGuards(FundingCase):
         grant = self._grant()
         self._expense(grant=grant)
 
-        with self.assertRaisesRegex(UserError, "draft expense"):
+        with self.assertRaisesRegex(UserError, "draft or submitted expense"):
             grant.action_close()
 
         expenses = self.env["ngo.expense.request"].search([("grant_id", "=", grant.id)])

@@ -8,7 +8,7 @@ from ..domain.expense_rules import validate_expense_amount, validate_expense_dat
 
 class ExpenseRequest(models.Model):
     _name = "ngo.expense.request"
-    _description = "Draft Expense Request"
+    _description = "Expense Request"
     _order = "expense_date DESC, create_date DESC"
 
     IMMUTABLE = frozenset({"grant_id", "project_id", "company_id", "currency_id", "state"})
@@ -59,7 +59,7 @@ class ExpenseRequest(models.Model):
     expense_date = fields.Date(required=True, string="Expense Date")
     description = fields.Text(required=True, string="Description")
     state = fields.Selection(
-        [("draft", "Draft")],
+        [("draft", "Draft"), ("submitted", "Submitted")],
         required=True,
         readonly=True,
         copy=False,
@@ -89,6 +89,7 @@ class ExpenseRequest(models.Model):
             for field_name in ("grant_id", "category_id", "expense_date", "description"):
                 if not values.get(field_name):
                     raise ValidationError(_("Expense field %s is required.", field_name))
+            values["state"] = "draft"
             values["requester_id"] = self.env.uid
             self._check_amount_value(values.get("amount"))
             prepared.append(values)
@@ -121,6 +122,53 @@ class ExpenseRequest(models.Model):
         result = super().write(vals)
         self._validate_links(check_category_active="category_id" in vals)
         return result
+
+    def action_submit(self):
+        """Validate the entire batch before entering the approval workflow."""
+        if not self.env.user.has_group("ngo_expenses.group_expense_requester"):
+            raise AccessError(_("Only Expense Requesters can submit expenses."))
+        self.check_access("write")
+        if any(request.requester_id != self.env.user for request in self):
+            raise AccessError(_("Only the original requester can submit an expense."))
+        with self.env.cr.savepoint():
+            self._lock_funding(
+                [{"grant_id": r.grant_id.id, "project_id": r.project_id.id} for r in self]
+            )
+            # Serialize category selection against archival; only locks, no business SQL writes.
+            categories = self.category_id
+            categories.flush_recordset()
+            if categories:
+                self.env.cr.execute(
+                    "SELECT id FROM ngo_budget_category WHERE id = ANY(%s) ORDER BY id FOR UPDATE",
+                    [sorted(categories.ids)],
+                )
+                categories.invalidate_recordset()
+            for request in self:
+                if request.state != "draft":
+                    raise UserError(_("Only draft expense requests can be submitted."))
+                if not (request.description or "").strip():
+                    raise ValidationError(_("An expense description is required."))
+                if not request.grant_id or not request.category_id or not request.expense_date:
+                    raise ValidationError(_("Grant, category and expense date are required."))
+                project = request.project_id
+                if project and (
+                    not project.active
+                    or not project.is_ngo_project
+                    or project.company_id != request.company_id
+                ):
+                    raise ValidationError(
+                        _("Submission requires an unarchived NGO project in the grant company.")
+                    )
+                if project:
+                    try:
+                        validate_expense_date(
+                            request.expense_date, project.date_start, project.date
+                        )
+                    except ValueError as exc:
+                        raise ValidationError(str(exc)) from exc
+            self._validate_links(check_category_active=True)
+            # Bypass only the public write guard; normal ORM access checks remain active.
+            return super().write({"state": "submitted"})
 
     @api.ondelete(at_uninstall=False)
     def _unlink_only_draft(self):
