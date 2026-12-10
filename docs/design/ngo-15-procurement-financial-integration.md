@@ -1,649 +1,291 @@
-# NGO-15 — Procurement and Financial Integration Design
+# NGO-15: Procurement and Financial Integration
 
-**Issue:** #20
-**Epic:** EPIC-04
-**Priority:** High
-**Platform:** Odoo 20 Community / PostgreSQL
-**Addon:** `ngo_procurement`
-**Status:** Architecture proposal — pending finance decisions and implementation verification
+- Issue: #20 (EPIC-04), priority High
+- Platform: Odoo 20 Community, PostgreSQL
+- Addon: `ngo_procurement`
+- Status: Proposal. Finance decisions (section 13) and implementation checks are still open.
 
----
+## 1. Goal
 
-## 1. Objective
+Connect approved expense requests, Odoo purchasing, vendor bills and grant budgets so that:
 
-Design a reliable integration between approved NGO expense requests, Odoo purchasing, vendor billing, and grant budget management.
+1. Approving a purchase order (PO) commits budget.
+2. Posting a vendor bill or credit note records actual spending.
+3. Each posted bill reduces the open commitment once.
+4. Every figure traces back to a source document.
+5. The result is safe against double counting, unauthorized access and concurrent edits.
 
-The solution must provide:
+Out of scope: replacing Odoo accounting or building a ledger; event sourcing, repository or Unit of Work layers; reimplementing Odoo purchase approval or payments; historical "as of" reporting (needs separate approval).
 
-1. Accurate budget commitments when purchase orders are approved.
-2. Actual expenditure recognition when vendor bills or credit notes are posted.
-3. Correct commitment release as expenditure is recognized.
-4. Traceability from financial figures to source documents.
-5. Protection against duplicate calculations, unauthorized access, race conditions, and data inconsistency.
-6. Compatibility with standard Odoo 20 Community behavior.
+## 2. Architecture
 
-### Non-goals
-
-- Replacing Odoo's accounting engine.
-- Implementing a custom general ledger.
-- Building a generic event-sourcing framework.
-- Reimplementing native purchase approval or payment workflows.
-- Introducing an unnecessary repository or Unit of Work abstraction.
-- Implementing historical as-of financial reporting unless separately approved.
-
-## 2. Architecture and module ownership
-
-| Module | Responsibility |
+| Module | Owns |
 |---|---|
-| `ngo_grants` | Grants, allocations, budgets, and funding policies |
-| `ngo_expenses` | Expense requests and approval workflows |
-| `purchase` | RFQs, purchase orders and vendor purchasing |
-| `account` | Vendor bills, credit notes, journal entries and payments |
-| `ngo_procurement` | Commitment projections, funding attribution, reconciliation and integration |
+| `ngo_grants` | Grants, allocations, budgets, funding policies |
+| `ngo_expenses` | Expense requests and their approval |
+| `purchase` | RFQs, POs, vendor purchasing |
+| `account` | Bills, credit notes, journal entries, payments |
+| `ngo_procurement` | Commitments, funding attribution, reconciliation |
 
-### Architecture decision A1 — Reuse Odoo ORM
+Decisions:
 
-Extend existing Odoo models with `_inherit`.
-
-Do not duplicate `purchase.order`, `account.move`, or `account.move.line`.
-
-Use ORM methods for business operations and narrowly scoped, parameterized PostgreSQL operations when necessary for locking.
-
-### Architecture decision A2 — Single reconciliation service
-
-One internal service owns commitment calculation and persistence.
-
-Lifecycle adapters detect business transitions and delegate to the service.
-
-No adapter independently increments or subtracts financial totals.
-
-### Architecture decision A3 — Source of truth
-
-- Odoo purchase records are authoritative for approved purchase obligations.
-- Posted Odoo accounting records are authoritative for actual expenditure.
-- The NGO commitment model is a derived current-state projection.
-- Explicitly authorized releases are NGO business decisions and must be persisted.
-- Projection repair must never modify source accounting documents.
+- **A1. Reuse the Odoo ORM.** Extend models with `_inherit`. Do not copy `purchase.order`, `account.move` or `account.move.line`. Use SQL only for locking, and always parameterized.
+- **A2. One service does the math.** A single internal service calculates and stores commitments. Hooks on PO and bill events only detect the change and call the service. No hook adds or subtracts totals itself. Reason: two places doing the math will drift.
+- **A3. Source of truth.**
+  - Odoo purchase records are the truth for approved obligations.
+  - Posted Odoo accounting records are the truth for actual spending.
+  - The commitment model is a derived, current-state copy.
+  - Manual releases are NGO decisions and must be stored.
+  - Repairing the copy never changes accounting documents.
 
 ## 3. Data model
 
 ### 3.1 `ngo.funding.commitment`
 
-Represents the current funding obligation for one tracked PO line.
+One record per tracked PO line.
 
 | Field | Type | Purpose |
 |---|---|---|
-| `purchase_line_id` | Many2one, unique | Source purchase line |
-| `expense_request_id` | Many2one | Originating approved request |
-| `grant_id` | Many2one | Funding grant |
-| `allocation_id` | Many2one | Funding allocation |
-| `budget_line_id` | Many2one | Budget category/line |
+| `purchase_line_id` | Many2one, unique | Source PO line |
+| `expense_request_id` | Many2one | Approved request |
+| `grant_id`, `allocation_id`, `budget_line_id` | Many2one | Funding target |
 | `company_id` | Many2one | Owning company |
 | `currency_id` | Many2one | Grant reporting currency |
 | `committed_amount` | Monetary | Approved PO amount |
-| `billed_amount` | Monetary | Net attributed posted bills |
-| `released_amount` | Monetary | Authorized released obligation |
+| `billed_amount` | Monetary | Net posted bills attributed to this line |
+| `released_amount` | Monetary | Authorized released amount |
 | `open_amount` | Monetary | Remaining obligation |
-| `overbilled_amount` | Monetary | Excess billed over approved PO |
+| `overbilled_amount` | Monetary | Billed above the PO amount |
 | `state` | Selection | `open`, `closed`, `cancelled` |
 
-Constraints:
+Rules:
 
-- Exactly one commitment per tracked PO line.
-- Funding references must be valid for the same company.
-- Monetary values must obey the approved rounding policy.
-- A release must not exceed the releasable obligation.
-- Business users cannot directly edit calculated balances.
-
-Do not introduce a version field or a second financial event table without a demonstrated requirement.
+- One commitment per PO line (SQL unique constraint).
+- Funding references must belong to the same company.
+- Amounts follow the approved rounding policy.
+- A release cannot exceed what is still releasable.
+- Users cannot edit calculated balances.
+- No version field and no second event table until a real need appears.
 
 ### 3.2 `ngo.funding.bill.attribution`
 
-Defines how an eligible accounting line affects a grant and, optionally, a PO commitment.
+Links an accounting line to a grant and, optionally, a PO commitment.
 
 | Field | Purpose |
 |---|---|
 | `move_line_id` | Source `account.move.line` |
-| `purchase_line_id` | Optional linked PO line |
+| `purchase_line_id` | Optional PO line |
 | `expense_request_id` | Approved request |
-| `allocation_id` | Funding allocation |
-| `budget_line_id` | Budget line |
+| `allocation_id`, `budget_line_id` | Funding target |
 | `company_id` | Owning company |
-| `attributed_amount` | Allocated source-currency amount |
+| `attributed_amount` | Amount in source currency |
 
-The model supports both:
-
-- PO-backed vendor bills.
-- Direct vendor bills created from approved requests.
-
-Attribution is independent of accounting posting state. Only eligible, posted accounting lines contribute to Actual.
-
-If a standard PO or reversal relation is sufficient, reuse it rather than storing redundant references. Explicit attribution is required where a credit, split funding, or direct bill cannot be identified reliably from native relationships.
-
-The combined attribution for an accounting line must not exceed the eligible accounting amount under the approved currency and tax policy.
+- It covers PO-backed bills and direct bills made from approved requests.
+- Only posted, eligible lines count toward Actual, whatever the attribution state.
+- Reuse native PO or reversal links where they identify the line reliably. Use explicit attribution for credits, split funding and direct bills.
+- Attributions on one accounting line cannot exceed its eligible amount under the currency and tax policy.
 
 ### 3.3 Release records
 
-Use a small dedicated release record when audit requirements require a reason, approver, amount, and timestamp.
+Keep a small release record with reason, approver, amount and date. It points to its commitment and stays separate from billing. Do not model a permanent release by only changing the commitment state.
 
-A release must be attributable to its source commitment and must remain distinguishable from billing.
+## 4. Financial rules
 
-Do not represent a permanent release merely by changing a commitment's state.
-
-## 4. Financial invariants
-
-All budget reporting uses the grant reporting currency.
-
-For each active commitment:
+All budget figures use the grant reporting currency.
 
 ```text
 C = committed_amount
-B = net attributed posted bill amount
+B = net posted bills attributed
 R = authorized released amount
 
-open_amount = max(0, C - B - R)
-
+open_amount       = max(0, C - B - R)
 overbilled_amount = max(0, B - C)
+
+Actual            = posted bill attributions - posted credit attributions
+Open Commitments  = sum of open_amount of active commitments
+Budget Exposure   = Actual + Open Commitments
+Available Budget  = Approved Budget - Budget Exposure
 ```
 
-For each budget line:
+Invariants:
 
-```text
-Actual = sum(eligible posted vendor bill attributions)
-       - sum(eligible posted vendor credit attributions)
-
-Open Commitments = sum(open_amount of active commitments)
-
-Budget Exposure = Actual + Open Commitments
-
-Available Budget = Approved Budget - Budget Exposure
-```
-
-### Required invariant rules
-
-**I1 — No double counting**
-
-A bill recognized as Actual reduces the open commitment through reconciliation, not through a second independent financial update.
-
-**I2 — Idempotency**
-
-Reprocessing the same source records produces the same projection and does not multiply financial effects.
-
-**I3 — Attribution completeness**
-
-Every eligible bill line is attributed exactly as required by the funding policy. Unattributed amounts must be rejected or reported, not silently omitted.
-
-**I4 — Release stability**
-
-An authorized release remains a distinct decision. Subsequent refunds or PO amendments must not silently recreate released obligations.
-
-**I5 — Nonnegative open commitment**
-
-Open commitment cannot become negative. Overbilling is reported independently.
-
-**I6 — Posted accounting authority**
-
-Draft and cancelled accounting entries do not contribute to Actual.
-
-**I7 — Transactional consistency**
-
-A failed accounting or purchasing transition cannot leave a successfully committed NGO financial update behind.
-
-**I8 — Currency consistency**
-
-Amounts in different currencies are converted before aggregation.
-
-**I9 — Funding classification integrity**
-
-Once monetary effects exist, changing grant, allocation, budget line or expense-request attribution requires an explicitly permitted correction workflow.
-
-**I10 — Policy-based overspending**
-
-Whether an operation that would exceed the available budget is rejected or allowed with an exception is governed by an approved business rule.
+- **I1 No double counting.** A bill becomes Actual and reduces the commitment through one reconciliation, not two updates.
+- **I2 Idempotent.** Reprocessing the same sources gives the same result.
+- **I3 Complete attribution.** Every eligible bill line is attributed as policy requires. Unattributed amounts are rejected or reported, never dropped silently.
+- **I4 Releases stay released.** Later refunds or PO changes do not silently reopen a released amount.
+- **I5 Open is never negative.** Overbilling is reported separately.
+- **I6 Posted only.** Draft and cancelled entries do not count as Actual.
+- **I7 One transaction.** A failed accounting or purchase step cannot leave a committed NGO update behind.
+- **I8 One currency.** Convert before adding.
+- **I9 Stable classification.** After money has moved, changing grant, allocation, budget line or request needs an approved correction workflow.
+- **I10 Overspending policy.** Whether going over budget is blocked or allowed as an exception is a business rule (section 13).
 
 ## 5. Commitment lifecycle
 
-| Case | Event | Commitment effect | Actual effect |
+| Case | Event | Commitment | Actual |
 |---|---|---|---|
-| C1 | PO approved | Establish commitment | None |
-| C2 | Partial bill posted | Reduce open balance | Increase |
-| C3 | Final bill posted | Close fully billed obligation | Increase |
-| C4 | Overbill posted | Floor open at zero, report excess | Increase full eligible amount |
-| C5 | Bill legally reset or cancelled | Recompute affected commitment | Reduce |
-| C6 | Attributed credit note posted | Recompute, respecting releases | Reduce |
-| C7 | PO cancelled | Clear remaining obligation after core checks | No direct change |
-| C8 | Confirmed PO amended | Recompute subject to validity rules | None |
-| C9 | Remaining commitment released | Record authorized release and close eligible remainder | None |
-| C10 | Payment/reconciliation | No change | No change |
-| C11 | Expense request cancellation | Block while incompatible obligations exist | None |
-| C12 | Grant/allocation closure | Block while incompatible obligations exist | None |
-| C13 | Duplicate lifecycle execution | No duplicate effect | No duplicate effect |
-| C14 | Direct bill posted | No PO commitment | Increase |
-| C15 | Unattributed refund | Refuse attribution or flag for correction | No unsupported reduction |
-| C16 | Failed transaction | Roll back all related changes | Roll back |
-| C17 | Concurrent funding operations | Serialize and validate | Consistent totals |
-| C18 | Future-dated bill deferred | No premature conversion | No effect until posted |
-| C19 | Native accounting restriction | Preserve core refusal | No change |
-| C20 | Historical exchange-rate correction | Require explicit correction policy | No silent retroactive change |
+| C1 | PO approved | Create | None |
+| C2 | Partial bill posted | Open falls | Rises |
+| C3 | Final bill posted | Close | Rises |
+| C4 | Overbill posted | Open stays 0, excess reported | Rises by full eligible amount |
+| C5 | Bill reset or cancelled | Recompute | Falls |
+| C6 | Attributed credit note posted | Recompute, respecting releases | Falls |
+| C7 | PO cancelled | Clear remaining obligation after native checks | None |
+| C8 | Confirmed PO amended | Recompute under validity rules | None |
+| C9 | Remainder released | Store release, close remainder | None |
+| C10 | Payment or reconciliation | None | None |
+| C11 | Request cancelled | Blocked while obligations exist | None |
+| C12 | Grant or allocation closed | Blocked while obligations exist | None |
+| C13 | Same event run twice | No second effect | No second effect |
+| C14 | Direct bill posted | No commitment | Rises |
+| C15 | Unattributed refund | Refuse or flag for correction | No unsupported drop |
+| C16 | Transaction fails | Everything rolls back | Rolls back |
+| C17 | Concurrent funding changes | Serialized and validated | Totals stay consistent |
+| C18 | Future-dated bill | Not converted early | None until posted |
+| C19 | Native accounting refuses | Keep the refusal | None |
+| C20 | Exchange rate corrected later | Needs explicit correction policy | No silent change |
 
-### PO states
+PO states:
 
-A purchase order may require approval after confirmation.
+- A PO may need approval after confirmation. Create the commitment only when the PO reaches its effective confirmed state.
+- Include the later `done` state. Keep the obligation until it is billed, released or cancelled.
 
-Create the commitment only when the order actually reaches the effective confirmed purchase state. Include the subsequent `done` lifecycle where supported and preserve the obligation until legitimately billed, released or cancelled.
+Cancellation and amendments:
 
-### Cancellation and amendments
+- Never bypass Odoo's own cancellation limits.
+- Changing a confirmed PO's amount, source request or funding needs revalidation.
+- An amendment cannot invalidate billed or released amounts without an explicit correction process.
 
-Do not implement custom cancellation behavior that bypasses native Odoo restrictions.
+## 6. Bills, credit notes and payments
 
-For a confirmed PO, changes to financial amount, source request or funding classification require revalidation.
+**Posting.** Hook the real `_post()` path, not only the UI `action_post()`. Before a bill post that affects funding: find the affected grants and allocations; check authorization and company; take locks in the fixed order; recheck funding under the lock; run the native operation; reconcile the commitment copy; let Odoo commit or roll back.
 
-An amendment must not invalidate existing billed or released obligations without an explicit correction process.
+**Reset, cancel, correct.** Support only what Odoo allows and keep its refusals. Never assume a posted bill can be reset. If a permitted action removes a posted amount, remove it from Actual exactly once.
 
-## 6. Vendor billing and credit notes
+**Credit notes.** Credits point explicitly to the original obligation. A credit with no reliable funding link must not touch unrelated commitments. Cover: full, partial and multiple credits; credit without a PO; credit after a release; cross-company attribution; duplicate reconciliation.
 
-### 6.1 Posting
+**Payments.** Payment status, reconciliation and cash settlement do not change commitments or Actual. They may be shown for traceability. The MVP needs no payment hooks.
 
-The integration must account for the authoritative `_post()` pathway rather than relying exclusively on UI-facing `action_post()`.
+## 7. Transactions and locking
 
-Before an operation affecting NGO funding:
+- Odoo owns the transaction: no Unit of Work layer, no `cr.commit()` in hooks, no swallowed exceptions that should roll back. A source change and its funding update commit together or not at all.
+- Reuse `ngo.funding.policy._lock()` once its behavior and coverage are verified.
+- Lock affected funding records in one fixed order, shared with grant and allocation closure and with both PO and bill operations. Validate after locking. Do not hold locks during slow unrelated work.
+- No automatic retries of non-idempotent operations. Test concurrency with separate cursors.
 
-1. Identify affected grant and allocation records.
-2. Authorize the action and validate company consistency.
-3. Acquire funding locks in the defined order.
-4. Revalidate funding conditions under the lock.
-5. Execute the native Odoo operation.
-6. Reconcile the source-backed financial projection.
-7. Let Odoo complete or roll back the transaction.
+## 8. Security and companies
 
-Only genuinely posted entries affect Actual.
+- Purchasers create RFQs through approved request workflows. Expense managers manage requests under existing rules. Accountants keep Odoo's accounting rights. Grant viewers read only projections they may see. Only designated managers approve manual releases.
+- Every entry point checks authorization server-side; hidden buttons are not security.
+- Ordinary users cannot create, write or delete calculated commitments. Elevated writes (`sudo()`) are narrow and justified.
+- Request, grant, allocation, PO, bill and commitment share one legal company, even where standard Odoo allows otherwise. Use ACLs and record rules for access and ORM checks for integrity.
 
-### 6.2 Reset, cancellation and corrections
+Security tests: unauthorized purchasing action, unauthorized release, direct ORM balance edit, cross-company PO link, cross-company bill attribution, grant access outside allowed companies, elevated write with invalid funding references.
 
-Support legally permitted draft reset, cancellation, reversal and credit-note workflows.
+## 9. Currency and tax
 
-Never assume a posted bill can always be reset.
+Currency:
 
-When core accounting refuses a modification, NGO integration must preserve that refusal.
+- Commitments convert at the approved PO conversion date.
+- Actuals convert at the bill accounting date.
+- Credit notes follow an approved reversal conversion policy.
+- Releases keep their original monetary basis.
+- Use Odoo conversion and currency rounding. Store the conversion data or the converted values so later rate changes do not rewrite history.
 
-If an authorized operation removes a posted contribution, recalculation must remove the contribution once.
+Tax:
 
-### 6.3 Credit notes
+- Proposed basis is untaxed spending.
+- Finance must decide whether non-recoverable VAT, withholding and other eligible costs count toward exposure.
+- Never mix untaxed commitments with tax-inclusive actuals without an approved rule.
 
-Use explicit attribution to the original financial obligation.
+## 10. Addon structure and conventions
 
-Required coverage:
+Add only files that have a real job. Planned: `models/` (PO and bill extensions, `funding_commitment.py`, `funding_bill_attribution.py`, `funding_release.py`, `funding_commitment_service.py`), `wizard/release_commitment.py`, `security/` (access CSV, groups, record rules), `views/` and `tests/`.
 
-- Full credit.
-- Partial credit.
-- Multiple credits.
-- Credit without a PO relation.
-- Credit after manual release.
-- Incorrect cross-company attribution.
-- Duplicate reconciliation.
+Follow `AGENTS.md` (Odoo 20 access CSV, `<list>` views, `@api.model_create_multi`). Also:
 
-Credits without reliable funding attribution must not silently affect unrelated commitments.
+- Support batches; no `ensure_one()` on batch operations.
+- Keep funding math in one place and logic out of XML and onchange handlers.
+- Avoid unnecessary `sudo()` and broad bypass context flags.
+- Raise translated, actionable errors; use SQL constraints for stable uniqueness.
+- Use batched queries or `read_group`, not N+1 lookups. Keep dependencies one-directional.
 
-### 6.4 Payments
+## 11. Regression and performance
 
-Payment status, reconciliation, and cash settlement have no effect on commitment or Actual under the current business policy.
+Preserve native behavior for RFQs, direct and two-step PO approval, PO cancellation limits, bill posting limits, credit notes, lock dates, payments, unrelated journal entries, multi-company rules and automatic posting.
 
-They may be displayed as traceability information.
+Measure query count and time for batches of 1, 10 and 100 tracked lines: batch PO confirmation, many bill lines on one PO, many PO lines on one bill, grant closure with many commitments, repeated reconciliation. Reject large query growth unless measured and justified.
 
-No budget-specific payment hooks are required for the MVP.
+## 12. Tests
 
-## 7. Transaction and concurrency design
-
-### Transaction ownership
-
-Odoo owns the database transaction.
-
-Do not introduce an additional Unit of Work framework.
-
-Do not call `cr.commit()` inside procurement hooks.
-
-Do not swallow an exception that should cause the operation to roll back.
-
-### Lock contract
-
-Reuse `ngo.funding.policy._lock()` if its existing behavior and coverage are verified.
-
-Lock all affected funding records in a deterministic order.
-
-All operations that can create, modify or release commitments must obey the same locking policy as grant and allocation closure.
-
-Validate the business condition after locks are held.
-
-Avoid holding locks during unrelated long-running operations.
-
-### Deadlock handling
-
-- Acquire grants and allocations consistently.
-- Avoid opposite lock ordering between PO and bill operations.
-- Do not introduce unconditional retries around non-idempotent operations.
-- Test concurrent transactions using separate database cursors.
-
-### Atomicity
-
-A successful source transition and its required funding projection update must belong to the same database transaction.
-
-If the integration fails, the source transition must not be committed independently.
-
-## 8. Security and company isolation
-
-### Access policy
-
-- Purchasers can create RFQs through approved request workflows.
-- Expense managers can approve or manage requests according to existing rules.
-- Accountants retain Odoo's accounting permissions.
-- Grant viewers can read only authorized financial projections.
-- Only designated managers can approve manual commitment releases.
-
-### Server-side protection
-
-All entry points must validate authorization.
-
-UI button visibility is not a security boundary.
-
-Ordinary users must not directly create, write or delete calculated commitment records.
-
-Internal elevated writes must be narrowly scoped and justified.
-
-### Company consistency
-
-Request, grant, allocation, PO, vendor bill and commitment must belong to the same legal company under the NGO's policy.
-
-Where standard Odoo allows cross-company relationships, the NGO-specific funding workflow must still enforce this restriction.
-
-Use ACLs and record rules for access, with explicit ORM validations for integrity.
-
-### Required security tests
-
-- Unauthorized purchasing operation.
-- Unauthorized manual release.
-- Direct ORM balance manipulation.
-- Cross-company PO linking.
-- Cross-company bill attribution.
-- Grant record access outside allowed companies.
-- Elevated internal write with invalid funding references.
-
-## 9. Currency and tax policy
-
-### Currency conversion
-
-- Commitments use the approved PO conversion date.
-- Actuals use the bill accounting date.
-- Credit notes use an approved conversion policy for reversals.
-- Released amounts retain the appropriate historical monetary basis.
-
-Use Odoo's currency conversion functionality and currency-specific rounding.
-
-Store sufficient conversion metadata or stable converted values to prevent unintended historical changes when exchange-rate tables are modified.
-
-### Taxes
-
-The initial proposed basis is untaxed expenditure.
-
-Finance must decide whether non-recoverable VAT, withholding, and other eligible costs form part of budget exposure.
-
-Do not use untaxed commitment figures and tax-inclusive actual figures without an approved reconciliation rule.
-
-## 10. OCA-oriented addon structure
-
-```text
-ngo_procurement/
-├── __init__.py
-├── __manifest__.py
-├── models/
-│   ├── __init__.py
-│   ├── purchase_order.py
-│   ├── purchase_order_line.py
-│   ├── account_move.py
-│   ├── account_move_line.py
-│   ├── funding_commitment.py
-│   ├── funding_bill_attribution.py
-│   ├── funding_release.py
-│   └── funding_commitment_service.py
-├── wizard/
-│   ├── __init__.py
-│   └── release_commitment.py
-├── security/
-│   ├── ir.model.access.csv
-│   ├── procurement_groups.xml
-│   └── procurement_rules.xml
-├── views/
-│   ├── purchase_order_views.xml
-│   ├── funding_commitment_views.xml
-│   └── procurement_menus.xml
-├── tests/
-│   ├── __init__.py
-│   ├── common.py
-│   ├── test_purchase_lifecycle.py
-│   ├── test_bill_lifecycle.py
-│   ├── test_credit_notes.py
-│   ├── test_direct_bills.py
-│   ├── test_commitment_invariants.py
-│   ├── test_currency.py
-│   ├── test_security.py
-│   ├── test_concurrency.py
-│   └── test_regression.py
-└── README.md
-```
-
-Files should only be added for actual responsibilities; omit empty model extensions and premature abstractions.
-
-### Implementation conventions
-
-- Prefer short, descriptive Odoo ORM methods.
-- Support multi-record operations.
-- Use `@api.model_create_multi` for applicable create overrides.
-- Do not use `ensure_one()` on legitimate batch operations.
-- Never duplicate funding calculations across hooks.
-- Avoid unnecessary `sudo()`.
-- Avoid broad validation-bypass context flags.
-- Use translated, actionable business errors.
-- Use SQL constraints for stable uniqueness invariants.
-- Keep business logic out of XML and UI-only onchange handlers.
-- Use ORM `read_group` or batched queries where appropriate.
-- Avoid N+1 accounting and commitment lookups.
-- Preserve module dependency direction and avoid circular dependencies.
-
-## 11. Regression and performance protection
-
-### Existing behavior to preserve
-
-- Standard RFQ creation.
-- Direct PO confirmation and two-step approval.
-- PO cancellation restrictions.
-- Vendor bill creation and posting.
-- Posted bill restrictions.
-- Credit notes and reversals.
-- Accounting lock-date restrictions.
-- Payment registration and reconciliation.
-- Unrelated journal entries.
-- Multi-company accounting rules.
-- Automatic posting, where supported.
-
-### Performance tests
-
-Measure query counts and execution time for representative batches of 1, 10, and 100 tracked PO/bill lines.
-
-Include:
-
-- Batch PO confirmation.
-- Multiple bill lines attributed to one PO.
-- Multiple PO lines on one bill.
-- Grant closure with many commitments.
-- Repeated reconciliation.
-
-Reject significant query amplification unless measured and explicitly justified.
-
-## 12. Verification strategy
-
-### 12.1 Requirements and correctness — 5/5 gate
-
-- Each business rule is mapped to an implementation location.
-- C1–C20 have documented expected monetary outcomes.
-- All finance policy decisions are approved.
-- Source-of-truth and reporting definitions are unambiguous.
-- Accounting and procurement lifecycle assumptions match the pinned Odoo build.
-
-### 12.2 Regression protection — 5/5 gate
-
-- All affected native callers are inspected.
-- Two-step purchase approval is tested.
-- Core accounting restrictions remain effective.
-- Unrelated POs, bills, journal entries and payments are unaffected.
-- Direct billing and existing NGO workflows remain supported.
-
-### 12.3 Test effectiveness — 5/5 gate
-
-- Tests cover success, failure, duplicate execution and batch operations.
-- Exact financial totals are asserted, not only state changes.
-- Credit-after-release and overbilling are tested.
-- Concurrency tests use independent transactions.
-- Failure injection verifies rollback.
-- Tests are discovered and executed by CI.
-
-### 12.4 Security and data integrity — 5/5 gate
-
-- ACL and record-rule behavior is tested.
-- Cross-company access and relationship integrity are tested.
-- Unauthorized ORM mutation attempts are rejected.
-- Lock ordering and atomicity are verified.
-- Reconciliation is idempotent.
-- Attributed accounting lines cannot be double-counted.
-
-### 12.5 Maintainability — 5/5 gate
-
-- OCA-style addon conventions are followed.
-- No redundant accounting engine is introduced.
-- The service is cohesive and adapters remain thin.
-- Recalculation rules have one implementation.
-- No avoidable circular dependencies.
-- The final diff is understandable and appropriately scoped.
-
-### 12.6 Verification evidence — 5/5 gate
-
-- Exact Odoo source revision recorded.
-- Environment and dependency versions recorded.
-- Test commands and results recorded.
-- Installation and upgrade tests performed.
-- Security and concurrency results recorded.
-- Query and performance measurements recorded.
-- CI checks pass.
-- Final reviewer approval documented.
-
-## 13. Required test matrix
-
-| Test | Scenario | Main assertion |
+| Test | Scenario | Main check |
 |---|---|---|
-| T01 | PO confirmed | One commitment created |
+| T01 | PO confirmed | One commitment |
 | T02 | Two-step PO approval | No commitment before approval |
-| T03 | Partial bill | Actual increases; open decreases |
-| T04 | Final bill | Open reaches zero |
-| T05 | Overbill | Full Actual recorded; excess reported |
-| T06 | Credit note | Correct attributable Actual reduction |
-| T07 | Credit after release | No unauthorized reopening |
-| T08 | Bill reset | Correct reversal, no duplicate effect |
-| T09 | PO cancelled | Native guards preserved |
+| T03 | Partial bill | Actual up, open down |
+| T04 | Final bill | Open is zero |
+| T05 | Overbill | Full Actual, excess reported |
+| T06 | Credit note | Correct Actual reduction |
+| T07 | Credit after release | Release not reopened |
+| T08 | Bill reset | Reversed once |
+| T09 | PO cancelled | Native guards kept |
 | T10 | PO amendment | Invalid reductions rejected |
-| T11 | Manual release | Role, reason and amount validated |
+| T11 | Manual release | Role, reason, amount checked |
 | T12 | Payment | No budget effect |
-| T13 | Direct vendor bill | Actual counted without PO commitment |
-| T14 | Repeated reconciliation | Same results |
+| T13 | Direct vendor bill | Actual without commitment |
+| T14 | Repeated reconciliation | Same result |
 | T15 | Cross-company link | Rejected |
 | T16 | Unauthorized direct write | Rejected |
-| T17 | Concurrent closure and PO confirm | No invalid final state |
-| T18 | Failure after native transition | Entire transaction rolled back |
+| T17 | Concurrent closure and PO confirm | No invalid end state |
+| T18 | Failure after native step | Full rollback |
 | T19 | Multi-currency invoice | Correct conversion and rounding |
-| T20 | Unrelated accounting operation | Existing behavior preserved |
+| T20 | Unrelated accounting action | Behavior unchanged |
 | T21 | Batch processing | No missing or duplicate commitments |
-| T22 | Automatic posting | Recognized only after posting |
-| T23 | Backfill repeated | No duplicate projections |
-| T24 | Reporting reconciliation | Source and projection totals agree |
+| T22 | Automatic posting | Counted only after posting |
+| T23 | Backfill repeated | No duplicates |
+| T24 | Reporting reconciliation | Source and projection agree |
 
-Each test must specify fixtures, execution, expected amounts, and failure behavior in implementation.
+Planned files are `test_purchase_lifecycle.py`, `test_bill_lifecycle.py`, `test_credit_notes.py`, `test_direct_bills.py`, `test_commitment_invariants.py`, `test_currency.py`, `test_security.py`, `test_concurrency.py` and `test_regression.py`.
 
-## 14. Reconciliation and operations
+Each test must state its fixtures, steps, exact expected amounts and failure behavior. Assert exact totals, not only states. Tests must cover success, failure, duplicate runs and batches. Concurrency tests use independent transactions. Failure injection proves rollback. CI must discover and run all of them.
 
-Implement a read-only consistency report comparing:
+## 13. Open decisions
 
-- Confirmed PO obligations.
-- Posted accounting attributions.
-- Persisted releases.
-- Commitment projections.
-- Budget exposure totals.
+These are recommendations, not approved decisions.
 
-Identify orphaned commitments, duplicates, missing attributions, unexpected balances and company mismatches.
+| Decision | Recommended default | Approver |
+|---|---|---|
+| VAT | Untaxed basis for commitments and Actual | Finance |
+| Overbilling | Report as an exception, do not truncate | Finance, PM |
+| Release authority | Designated expense manager | PM |
+| Multi-vendor split | Several PO lines per request with explicit attribution | PM |
+| Unattributed credit | Block funding recognition until mapped | Finance |
+| PO cut below billed amount | Controlled amendment; never erase overbilling | Finance |
+| Historical reporting | Current state only for the MVP | PM, Finance |
+| Exchange-rate corrections | Explicit adjustment, no silent recalculation | Finance |
+
+## 14. Reconciliation and backfill
+
+Build a read-only consistency report comparing confirmed PO obligations, posted attributions, stored releases, commitments and budget exposure. It lists orphaned or duplicate commitments, missing attributions, unexpected balances and company mismatches.
 
 Repairs must be explicit, authorized, transactional and auditable.
 
-### Upgrade/backfill
+Backfill for existing data: find eligible approved POs, posted bills and credits; establish funding attribution; create missing commitments; reconcile amounts; report what cannot be resolved. It is idempotent and never rewrites accounting records.
 
-For existing records:
+## 15. Delivery and acceptance
 
-1. Identify eligible approved purchase orders.
-2. Identify eligible posted bills and credits.
-3. Establish reliable funding attribution.
-4. Create missing commitment projections.
-5. Reconcile calculated amounts.
-6. Report unresolved inconsistencies.
+1. **Design approval.** Confirm native Odoo lifecycle paths, approve the section 13 decisions and model ownership, check dependencies on NGO-11 to NGO-14.
+2. **Implementation.** Models, shared service, thin hooks, security rules, release workflow, reconciliation report.
+3. **Verification.** Run T01 to T24, plus rollback, concurrency, install, upgrade, performance and static checks. Record the exact Odoo revision, versions, commands and results.
+4. **Release.** Finance sign-off, residual risks reviewed, representative data reconciled, deployment, backfill and rollback documented, reviewer approval.
 
-Backfills must be idempotent and must not rewrite native accounting records.
+Acceptance:
 
-## 15. Open business decisions
+- Every rule maps to one implementation location, and C1 to C20 have documented expected amounts.
+- Lifecycle assumptions match the pinned Odoo build, and native restrictions still work.
+- Security, cross-company, rollback, lock-order and idempotency tests pass, and no line is counted twice.
+- No second accounting engine exists and hooks stay thin.
 
-| Decision | Recommended default | Approval required |
-|---|---|---|
-| VAT | Untaxed commitment and Actual basis | Finance |
-| Overbilling | Report exception, not silently truncate | Finance/PM |
-| Release authority | Designated expense manager | PM |
-| Multi-vendor split | Allow multiple PO lines per request with explicit attribution | PM |
-| Unattributed credit | Block funding recognition until mapped | Finance |
-| PO reduction below billed | Require controlled amendment; never silently erase overbilling | Finance |
-| Historical reporting | Current-state reporting for MVP | PM/Finance |
-| Conversion corrections | Explicit adjustment rather than silent recalculation | Finance |
+## 16. Principle
 
-These defaults are recommendations, not approved decisions.
-
-## 16. Acceptance and delivery sequence
-
-### Stage 1 — Design approval
-
-- Confirm native Odoo lifecycle pathways.
-- Approve business decisions.
-- Approve source and model ownership.
-- Verify dependencies against NGO-11, NGO-12, NGO-13 and NGO-14.
-- Review architecture and test matrix.
-
-### Stage 2 — Implementation
-
-- Implement attribution and commitment models.
-- Implement the shared reconciliation service.
-- Add narrowly scoped Odoo adapters.
-- Add security rules and the release workflow.
-- Add reporting/reconciliation capabilities.
-
-### Stage 3 — Verification
-
-- Execute tests T01–T24.
-- Validate rollback and concurrency.
-- Run installation and migration tests.
-- Measure performance.
-- Run static checks.
-- Review final diff and CI execution.
-
-### Stage 4 — Release
-
-- Confirm policy sign-off.
-- Review residual risks.
-- Reconcile representative accounting data.
-- Document deployment/backfill and rollback strategy.
-- Obtain reviewer approval.
-
-## 17. Final design principle
-
-**Odoo remains the source of truth for purchasing and accounting. NGO procurement adds funding-specific rules, traceable attribution and a deterministic commitment projection without duplicating Odoo's core accounting engine.**
-
-A 5/5 score is earned through demonstrated correctness and verification, not through architecture complexity.
+Odoo stays the source of truth for purchasing and accounting. `ngo_procurement` adds funding rules, traceable attribution and a predictable commitment copy, and nothing more.

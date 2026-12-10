@@ -2,10 +2,8 @@
 
 @AGENTS.md
 
-[AGENTS.md](AGENTS.md), imported above, is the single source of truth for every agent: the
-orchestration protocol, architecture, Odoo 20 rules, security rules, quality gates, test naming,
-documentation system, Git/PR rules and definition of done. Do not restate those rules here; edit
-AGENTS.md so all agents stay in sync. This file adds only what is specific to Claude Code.
+[AGENTS.md](AGENTS.md), imported above, holds the rules for every agent. Do not repeat them
+here. Edit AGENTS.md so all agents stay in sync. This file only adds Claude Code specifics.
 
 ## Agent types for orchestration
 
@@ -17,7 +15,7 @@ There is no `.claude/agents/` catalog in this repository. Use the built-in agent
 | `Explore` | Explorer | Finding models, external IDs, inherited views, Odoo core examples |
 | `Plan` | Planner | Model design, migration/upgrade strategy, security role design |
 | `general-purpose` | Implementer / Security reviewer | Multi-step implementation, security review pass |
-| *(orchestrator itself)* | Implementer | Work under the cost threshold in AGENTS.md |
+| *(orchestrator itself)* | Implementer | Small or single-addon work |
 
 ## Final review
 
@@ -36,7 +34,6 @@ controller or raw-SQL changes.
 
 ## Claude-specific reminders
 
-- Before reporting done, run `make devlog`, fill the narrative from the generated block and the
-  real command output, and run `make quality`.
+- Before reporting done, run `make quality`.
 - Report checks that could not run (for example, `make test` without a local `.env`) as not run,
   with the reason.

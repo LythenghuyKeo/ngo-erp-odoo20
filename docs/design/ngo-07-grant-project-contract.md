@@ -1,316 +1,226 @@
 # NGO-07: Grant-to-project data contract
 
-**Version:** 1.0, review candidate, 2026-11-07.
-**Status:** NGO-03 MVP relationship defaults reconfirmed by the requester on
-2026-11-07. Final team sign-off pending; the requester will review the PR and
-coordinate approval. This document does not authorize ORM implementation.
+**Version:** 1.0, 2026-11-07.
+**Status:** Relationship defaults approved by the requester. Team sign-off pending (section 8).
 **Issue:** [NGO-07 / #12](https://github.com/LythenghuyKeo/ngo-erp-odoo20/issues/12).
-**Baseline:** main at `1f60f2666edffa209b5583c9cb4bc9fff0dedc96`.
-**Predecessors:** [NGO-03 investigation](ngo-03-project-grant-design.md),
-[ADR-0003](../adr/0003-project-grant-allocation.md), and
-[NGO-04 finance requirements](ngo-04-grant-budget-reporting.md).
+**Related:** [NGO-03](ngo-03-project-grant-design.md),
+[ADR-0003](../adr/0003-project-grant-allocation.md),
+[NGO-04](ngo-04-grant-budget-reporting.md).
 
-## Current phased implementation amendment
+On 2026-11-08 the requester authorized [NGO-11](ngo-11-project-registry.md) to build full
+allocations, leave historical grants without a company until a manager assigns one, and
+defer project activation. This is not a migration approval. This contract remains the
+reference for the rest of the lifecycle and finance work.
 
-On 2026-11-08 the requester authorized [NGO-11](ngo-11-project-registry.md) to
-implement full allocations, keep historical grant companies unassigned until a
-manager assigns them before linking, and defer project activation. The requester
-also approved separate NGO Project Viewer/Manager and Funding Approver roles,
-with funding self-approval permitted for users holding that authority. This later
-instruction authorizes that implementation scope; it does not invent historical
-team sign-off or authorize a persistent migration. The original contract below
-remains the reference for the remaining lifecycle and finance work.
+## 1. Decision
 
-## 1. Decision and scope
+Keep one donor per grant. Extend native `project.project` with `_inherit`. `res.partner`
+is the donor, `ngo.grant` is the award. The `ngo_projects` addon depends on `project` and
+`ngo_grants` and owns `ngo.project.grant.allocation`. Grants never depend on projects.
+The allocation is a real record because the amount, eligibility window and approval
+history belong to the funding link.
 
-Retain one donor per grant. Extend native `project.project` through `_inherit`;
-keep `res.partner` as the donor identity and `ngo.grant` as the award. The future
-`ngo_projects` addon depends on `project` and `ngo_grants`, extends their models,
-and owns `ngo.project.grant.allocation`. No dependency points back from grants to
-projects. A new persistent allocation is justified because its amount, eligibility
-window and approval history belong to the funding relationship itself.
-
-| Option reviewed | Decision and reason |
+| Option | Decision and reason |
 |---|---|
-| Extend native `project.project` | Selected: preserves tasks, users, stages, milestones, analytics and native identity |
-| New `ngo.project` or `ngo.donor` | Rejected: duplicates existing entities and their security/integrations |
-| One grant per project | Rejected: prevents co-funding |
-| One project per grant | Rejected: prevents an award funding several projects |
-| Editable plain many-to-many | Rejected: cannot own financial amounts, periods or approval metadata |
-| Explicit allocation with two required Many2one endpoints | Selected: traceable attributed funding, unique per pair |
-
-Only the documented relationship defaults have requester approval. Detailed
-implementation permissions and migration execution still need the gates in
-section 9. No Python, XML, ACL, manifest, schema, or production-data change is
-part of this documentation work.
+| Extend native `project.project` | Selected. Keeps tasks, users, stages, analytics |
+| New `ngo.project` or `ngo.donor` | Rejected. Duplicates existing entities and security |
+| One grant per project, or one project per grant | Rejected. Blocks co-funding or multi-project awards |
+| Plain many-to-many | Rejected. Cannot hold amounts, periods or approval data |
+| Allocation with two required Many2one links | Selected. Traceable, unique per pair |
 
 ## 2. Cardinality and identity
 
-| Relationship | Cardinality and meaning |
-|---|---|
-| Donor → grants | Donor has zero or many grants; a grant has exactly one legal donor |
-| Grant → allocations | Grant has zero or many allocations, each with exactly one grant |
-| NGO project → allocations | Project has zero or many allocations, each with exactly one project |
-| Grant ↔ NGO project | Business many-to-many solely through allocations; one cumulative ceiling and eligibility window per pair, across all states |
-| Company → grant / NGO project | Exactly one explicit company on each parent; allocation belongs to their common company |
-| Project → donors | Derived through allocation → grant → donor; no editable donor list |
+- A donor has many grants. A grant has exactly one donor.
+- Grants and NGO projects are many-to-many only through allocations. There is one
+  cumulative ceiling and window per pair, in all states.
+- Each grant and NGO project has one explicit company. The allocation uses their common company.
+- A project's donors are derived (allocation, grant, donor). There is no editable donor list.
+- Project currency is computed from company. A manager is optional in draft and required
+  before activation.
 
-```mermaid
-erDiagram
-    res_partner ||--o{ ngo_grant : legal_donor
-    res_company ||--o{ ngo_grant : owns
-    res_company ||--o{ project_project : owns_NGO_projects
-    res_currency ||--o{ res_company : company_currency
-    res_currency ||--o{ ngo_grant : award_currency
-    ngo_grant ||--o{ ngo_project_grant_allocation : funds
-    project_project ||--o{ ngo_project_grant_allocation : receives
-    res_users o|--o{ project_project : manages
-    ngo_project_grant_allocation {
-        int id PK
-        int grant_id FK
-        int project_id FK
-        decimal amount
-        date date_start
-        date date_end
-        string state
-        int approved_by FK
-        datetime approved_on
-    }
-```
+Identity rules:
 
-Underscores map to dotted Odoo model names. The project entity here represents
-the NGO subset of native projects. Project currency is computed from company;
-there is no independent editable project currency link. A manager is optional
-in draft and required before activation. The diagram's new company/grant and
-allocation links are future schema, not current ORM behavior.
+- Use record IDs for references and external IDs for imports. Never join by name.
+- `ngo_code` is trimmed, uppercased, required (drafts too) and never empty. `(company_id,
+  ngo_code)` is unique, archived projects included. No character whitelist or auto-numbering.
+  Non-NGO projects keep a null code.
+- Code corrections are tracked and keep the record ID.
+- A copy needs a new code before save, starts in draft, and has no allocations. Copy must
+  accept a supplied code instead of saving an invalid record first.
+- A grant is identified by record ID. A unique grant `code` is NGO-04 decision D9 and
+  needs its own approved backfill.
+- Out of MVP: consortium donors, installments, allocation versions. Each needs a reviewed
+  amendment first.
 
-Use Odoo record IDs for internal references and external IDs for repeatable imports;
-never join by names. Project business identifier is `ngo_code`: trim surrounding
-whitespace and uppercase before validation; reject empty codes. Require it for
-every NGO project, including draft. Enforce database uniqueness of normalized
-`(company_id, ngo_code)`, including archived projects. Do not introduce a new
-character whitelist or automatic numbering in this contract. Non-NGO projects
-keep a null NGO code and unchanged standard behavior.
+## 3. Fields and ownership
 
-Changing a project's display name does not change its identity. Codes are not
-foreign keys; business code corrections must be tracked and retain record IDs.
-New project copies need a new code before save; copies/templates have no
-allocations and start in draft. Copy operations must accept a supplied code
-rather than temporarily saving an invalid NGO record. Grant identity remains
-its record ID; a unique grant `code` is NGO-04 decision D9 and requires its own
-approved backfill. Customer `project.partner_id` retains its native meaning.
-Consortium donors, installments and allocation versions are excluded from MVP;
-they require a reviewed contract amendment before altering cardinality or keys.
+Owners are team roles, not Odoo groups.
 
-## 3. Data ownership and minimum fields
-
-Owners below are accountable team roles, not automatically assigned Odoo groups
-or named GitHub reviewers. The requester coordinates who fills each role.
-
-| Entity / fields | Business owner | Technical owner and target invariants |
+| Entity and fields | Business owner | Rules |
 |---|---|---|
-| Donor: existing contact identity, `is_donor`, `donor_status` | Grants lead | `ngo_grants` partner extension; reuse contact ID, preserve merge/history safeguards |
-| Grant: donor, amount, currency, dates, existing state | Grants lead | `ngo_grants`; one donor, positive finite award, valid date order |
-| Grant company and allocation integration | Grants lead + finance | Future `ngo_projects` grant extension; reviewed company mapping, inverse `allocation_ids`, restricted totals |
-| NGO project: `is_ngo_project`, `ngo_code`, `ngo_state`, `ngo_budget_amount` | Project lead | Future `ngo_projects` extends `project.project`; NGO requirements conditional |
-| Native project fields: `name`, `description`, `user_id`, `date_start`, `date`, `company_id`, computed `currency_id`, `active`, `account_id` | Project lead | Odoo Project retained; no duplicate dates, manager, currency or analytic dimension |
-| Allocation: `grant_id`, `project_id`, `amount`, `date_start`, `date_end`, `state`, `approved_by`, `approved_on` | Finance funding approver | Future `ngo_projects`; positive finite amount, restricted endpoints, unique grant/project pair |
-| Allocation company/currency | Finance | Read-only derived values: project company and grant currency, validated against both parents |
-| Capacity and aggregate validation | Finance + security owner | One authorized server path; complete totals, currency rounding and concurrent-update protection |
-| Categories, budget lines, commitments and actuals | Finance + reporting owner | NGO-04 follow-up scope; consume allocation identity without duplicating the relationship |
+| Donor: `is_donor`, `donor_status` on the contact | Grants lead | Reuse contact ID. Keep merge and history safeguards |
+| Grant: donor, amount, currency, dates, state | Grants lead | One donor, positive finite amount, valid dates |
+| Grant company, `allocation_ids`, totals | Grants lead, finance | `ngo_projects` extension. Reviewed company mapping. Restricted totals |
+| NGO project: `is_ngo_project`, `ngo_code`, `ngo_state`, `ngo_budget_amount` | Project lead | Extends `project.project`. NGO rules apply only to NGO projects |
+| Native: `name`, `description`, `user_id`, `date_start`, `date`, `company_id`, `currency_id`, `active`, `account_id` | Project lead | Reuse. No duplicate dates, manager, currency or analytic field |
+| Allocation: `grant_id`, `project_id`, `amount`, `date_start`, `date_end`, `state`, `approved_by`, `approved_on` | Funding approver | Positive finite amount, restricted endpoints, unique pair. Company and currency are read-only, derived from the parents |
+| Capacity and totals | Finance, security owner | One authorized server path. Currency rounding. Concurrency protection |
+| Categories, budget lines, commitments, actuals | Finance, reporting owner | NGO-04 follow-up. Reuse allocation identity |
 
-Allocation endpoints use restricted deletion. Approval metadata is set by the
-server, not supplied through imports or RPC. Use standard create/write metadata
-and tracked approval, amendment and cancellation reasons. Chatter is change
-history, not an immutable audit ledger. Reapproval must retain earlier events;
-updating the latest approval fields alone is insufficient for traceability.
+Allocation endpoints use restricted deletion. The server sets approval data, never imports
+or RPC. Approval, amendment and cancellation reasons are tracked. Chatter is not an
+immutable audit ledger, so reapproval must keep earlier events, not only the latest fields.
 
 ## 4. Company, currency and permissions
 
-Every NGO grant and project must have an explicit company; companyless NGO
-parents are invalid. Allocation company must equal both parent companies, even
-when the actor is allowed in both. A company switch or shared-company record
-cannot bypass this rule. Native companyless non-NGO projects remain supported.
+**Company.** Every NGO grant and project needs an explicit company. The allocation company
+must equal both parent companies, even for users who can access both. Native companyless
+non-NGO projects keep working. A donor may be shared (no company) or belong to the grant's
+company. A donor of another company is rejected. One shared donor can fund awards in
+several companies, but no allocation crosses companies. Changes to donor company, analytic
+account company or native company dependencies must revalidate links. Do not give a
+shared contact a company just to backfill grants.
 
-A donor contact may be shared (`company_id` unset) or belong to the grant's
-company. A donor owned by another company is rejected. One shared donor can fund
-separate awards in several companies, but no allocation crosses companies.
-Changes to donor company, project analytic-account company or native computed
-company dependencies must revalidate existing links. Do not assign a company to
-a shared contact just to backfill grants.
+**Currency.** For MVP, grant, project and company currency must match, drafts included.
+Foreign-currency grants stay valid but get no allocations. NGO-04 FX rules do not relax
+this. No mixed-currency sums, no silent conversion. Use Odoo currency rounding, not float
+equality. Changing a company currency where allocations exist needs a reviewed finance
+migration.
 
-Require `grant.currency_id == project.currency_id == company.currency_id` for
-MVP allocations, including drafts. Foreign-currency grants remain valid registry
-records without allocations. NGO-04 source-document FX rules do not relax this
-allocation restriction. No mixed-currency aggregation or silent conversion.
-Use Odoo currency rounding/comparison rather than binary-float equality for money.
-Company-currency changes cannot silently redenominate existing funding; require
-a separately reviewed finance migration before changing it where allocations exist.
+**Access.** Use company checks and company access domains on grants, NGO projects and
+allocations. Native Project gives managers broad CRUD, and some projects are visible to
+internal users or portal collaborators. A narrower group rule must not leave that broader
+native access in force. Test the combined Odoo 20 `ir.access` policy.
 
-Require Odoo company consistency checks plus company access domains on grants,
-NGO project extensions and allocations. Native Project allows standard managers
-broad CRUD, and some projects are visible to internal users or portal
-collaborators. Adding a narrower group rule alone must not leave a broader
-native grant of access effective. Test the combined Odoo 20 `ir.access` policy.
+Proposed permissions (pending sign-off):
 
-Proposed minimum permissions for team/security sign-off: existing Grant Viewers
-read funding only within permitted company/project scope; assigned project
-managers may prepare draft project/allocation data; a dedicated funding approver
-may approve, amend or cancel funding in the permitted company. Native project
-membership or Project Administrator alone grants no financial authority. Existing
-Grant Manager access does not implicitly become allocation-approval authority.
-The exact group mapping and self-approval policy must be approved before security
-implementation. No broad internal-user funding CRUD and no portal funding access.
+- Grant Viewers read funding in their company and project scope.
+- Assigned project managers prepare draft projects and allocations.
+- A dedicated funding approver approves, amends or cancels funding in their company.
+- Project membership or Project Administrator gives no financial authority. Grant Manager
+  does not imply allocation approval.
+- No broad internal-user funding CRUD. No portal access.
 
-Protect allocation rows, grant links, donor fields, computed totals, search/group
-results, exports and tracked messages. Do not publish restricted financial values
-into native portal-visible fields or chatter. Odoo field readonly flags and view
-domains are not authorization. Imports, direct writes, public actions and native
-project copy/archive/company-change paths must enforce the same server rules.
-Reuse existing grant/donor role helpers for their existing operations. Capacity
-checks include all approved rows through a narrow authorized computation without
-returning hidden amounts; user-filtered totals cannot establish financial capacity.
+The group mapping and self-approval policy need approval before security work.
+
+Protect allocation rows, grant links, donor fields, totals, search and group results,
+exports and tracked messages. Put no restricted values in portal-visible fields or chatter.
+Readonly flags and view domains are not authorization. Imports, direct writes, public
+actions and native copy, archive and company-change paths must enforce the same server
+rules. Reuse the existing grant and donor role helpers. Capacity checks must count all
+approved rows through a narrow authorized computation that does not return hidden amounts.
 
 ## 5. Funding, lifecycle and retention
 
-Draft parents may have no funding. Project activation requires a nonblank name,
-meaningful description, active internal manager allowed in its company, both
-dates, positive budget and at least one approved allocation from an active grant.
-Partially funded projects are allowed. An allocation's inclusive window must fit
-both project and grant periods; all dates must exist before approval. Projects may
-span sequential grants; they need not fit wholly inside each award period.
+Draft parents may have no funding. Activating a project needs a name, a meaningful
+description, an active internal manager allowed in the company, both dates, a positive
+budget, and at least one approved allocation from an active grant. Partial funding is
+allowed.
 
-Approved allocation totals cannot exceed either the grant award or project
-budget. Draft/cancelled rows do not reserve capacity. Totals are funding ceilings,
-not cash received or spendable balances. NGO-03's lifecycle remains authoritative:
-project draft/active/on-hold/closed/cancelled and allocation draft/approved/cancelled.
-Native stages and health updates cannot bypass the controlled lifecycle.
+An allocation's inclusive window must fit inside both the project and grant periods, and
+all dates must exist before approval. A project may span sequential grants. Approved totals
+cannot exceed the grant award or the project budget. Draft and cancelled rows reserve
+nothing. Totals are ceilings, not cash or spendable balances. Lifecycles follow NGO-03:
+project draft, active, on hold, closed, cancelled; allocation draft, approved, cancelled.
+Native stages and health updates cannot bypass them.
 
-Freeze approved allocation endpoints/financial fields. Freeze grant donor,
-currency and company after first approval; project company and NGO flag cannot
-change once any allocation exists. Parent date, amount and relevant state edits
-must revalidate linked funding. Unused amendments need a reason, controlled return
-to draft and reapproval. Block reduction/cancellation against downstream obligations
-or approved category budgets until their approved adjustment policy can preserve
-them. Reuse a cancelled pair through its controlled draft transition, not a new row.
+Freezes and revalidation:
 
-Use NGO-04's shared concurrency protocol: lock grant, project, allocation and
-later budget rows in that order, each by ID; update each parent whose aggregate
-is validated so stale repeatable-read snapshots trigger a whole-request retry.
-Flush/invalidate and recompute complete totals within the same transaction.
-A row lock without updating the validated parent is insufficient. Verify the
-protocol with independent transactions during implementation; no manual commits
-inside business methods.
+- Approved allocation endpoints and financial fields are frozen.
+- Grant donor, currency and company are frozen after first approval. Project company and
+  NGO flag cannot change once any allocation exists.
+- Parent date, amount and state edits revalidate linked funding.
+- Amending approved funding needs a reason, a controlled return to draft, and reapproval.
+- Reductions and cancellations are blocked against downstream obligations or approved
+  category budgets until an approved adjustment policy exists.
+- Reuse a cancelled pair through its controlled draft transition, not a new row.
+- Cancelling the last approved allocation of an active or on-hold project is rejected
+  unless the project is cancelled in the same operation.
 
-| Operation | Retention contract |
+**Concurrency** follows the NGO-04 protocol. Lock grant, project, allocation and later
+budget rows in that order, each by ID. Update every parent whose aggregate is validated,
+so a stale repeatable-read snapshot forces a whole-request retry. A row lock without that
+update is not enough. Flush, invalidate and recompute complete totals in the same
+transaction, with no manual commits. Test with independent transactions.
+
+| Operation | Rule |
 |---|---|
-| Archive donor or make donor inactive | Keep existing awards and allocations; reject new donor assignment to an inactive/archived donor |
-| Archive NGO project | Preserve code, endpoints, approvals and totals; prevent new allocation approval while archived; no automatic capacity release |
-| Restore NGO project | Restore visibility only; keep lifecycle and allocations; no automatic approval/reopening |
-| Close grant or project | Retain all approved funding totals/history; no cascade to related lifecycle states |
-| Archive grant | Current grant model has no `active` field; closure is available. Any later archive feature must preserve links and totals under this same contract |
-| Delete parents | Existing grant ACL already denies deletion; restrict project/donor deletion when referenced, including archived references |
-| Delete allocation | Only authorized deletion of never-approved draft rows; retain previously approved and cancelled history even if later returned to draft |
-| Copy or template project | New identity/code and draft lifecycle; no carried funding, approvals or totals |
+| Archive donor or set inactive | Keep awards and allocations. Reject new assignment to it |
+| Archive NGO project | Keep code, links, approvals, totals. No new approval. No automatic capacity release |
+| Restore NGO project | Visibility only |
+| Close grant or project | Keep approved totals and history. No cascade. NGO-04 blocks new spending from non-active grants |
+| Archive grant | No `active` field today. Any later archive keeps links and totals |
+| Delete parents | Grant ACL already denies it. Restrict project and donor deletion when referenced, archived included |
+| Delete allocation | Only never-approved drafts. Keep approved and cancelled history |
+| Copy or template project | New code, draft, no funding or approvals |
 
-Aggregation must include archived related parents, not rely on the default active
-filter. Cancellation of the last approved allocation on an active/on-hold project
-is rejected unless the project is cancelled in the same controlled operation.
-Closing a grant does not erase an existing allocation; NGO-04 separately blocks
-new spending from non-active grants.
+Aggregation must include archived related parents.
 
-## 6. Acceptance cases for later implementation
+## 6. Acceptance cases
 
-These are reviewed contract scenarios, not automated tests delivered by this PR.
-The allocation model does not yet exist on this branch. All rejection cases must
-raise the appropriate Odoo error and leave records unchanged.
+Scenarios for later tests. The allocation model does not exist yet. Every rejection must
+raise the right Odoo error and leave records unchanged.
 
 | Case | Expected result |
 |---|---|
-| One donor, grant and NGO project; approve within both ceilings/windows | Allocation approved with server-written approver/time |
-| Two grants fund one project; one grant funds two projects | Allowed within each ceiling; trace every project amount to grant and donor |
-| Company A and B use the same project code | Allowed; same normalized code twice in A, even archived, rejected |
-| Ordinary project without NGO code/company/budget | Native behavior preserved; cannot receive NGO allocations |
-| Same-day valid eligibility window | Allowed; missing, reversed or out-of-parent window rejected before approval |
-| Duplicate grant/project pair, even cancelled | Rejected; guarded reuse retains history |
-| Cross-company endpoints or companyless NGO parent | Rejected even for multi-company actors or imports |
-| Shared donor versus donor belonging to another company | Shared allowed; other-company donor rejected |
-| Different award and company currencies | Grant registry allowed; allocation rejected; no silent FX |
-| Exact capacity, over-capacity, concurrent approvals/reductions | Exact rounded ceiling allowed; excess rejected; concurrent commits never exceed capacity |
-| Viewer, no-role, native project admin or portal actor calls approval directly | Denied without mutation unless separately granted the approved funding role |
-| Client supplies approved state/approver or changes locked endpoints | Rejected through create/write as well as public actions |
-| Archived project, archived donor, parent amount/date/company edits | Retain history; reject new ineligible funding and invalidating edits |
-| Approved row returned to draft, then deletion attempted | Rejected; earlier approval remains traceable |
-| Closed/cancelled parent or native folded-stage/health update | No hidden approval/reopening or funding-release bypass |
-| Report/export/search/chatter by user lacking funding rights | No disclosure of restricted rows, links or aggregates |
+| Approve within both ceilings and windows | Approved, with server-written approver and time |
+| Two grants fund one project, or one grant funds two projects | Allowed within each ceiling. Every amount traces to grant and donor |
+| Same code in companies A and B | Allowed. Same normalized code twice in A, archived or not, rejected |
+| Duplicate grant/project pair, even cancelled | Rejected. Guarded reuse keeps history |
+| Cross-company endpoints or companyless NGO parent | Rejected, also for multi-company users and imports |
+| Exact capacity, over capacity, concurrent approvals | Exact rounded ceiling allowed. Excess rejected. Concurrent commits never exceed capacity |
+| Viewer, no-role, native admin or portal user calls approval | Denied, no change |
+| Client sets approved state or approver, or changes locked endpoints | Rejected on create, write and actions |
+| Archived project or donor; parent amount, date or company edits | History kept. New ineligible funding and invalidating edits rejected |
+| Approved row returned to draft, then deleted | Rejected. Earlier approval stays traceable |
+| Report, export, search or chatter by a user without funding rights | No restricted rows, links or totals |
 
-## 7. Migration and rollback contract
+## 7. Migration and rollback
 
-No migration runs in this PR. Before the later schema upgrade, grants lead,
-finance and platform must approve an explicit per-database mapping of every
-existing grant ID to company. Preserve grant and donor IDs; never use the
-installer's current company as historical evidence. Unmapped/conflicting rows
-block the upgrade. Inventory linked donors' company compatibility and currency;
-foreign-currency awards remain unallocated. Review contact merges so approved
-award identity changes cannot bypass the future donor-freeze rule.
+No migration runs under this contract. Before the schema upgrade, grants lead, finance
+and platform must approve a per-database mapping of every grant ID to a company. Keep
+grant and donor IDs. Never use the installer's company as history. Unmapped or
+conflicting rows block the upgrade. Check linked donors' company and currency. Foreign-
+currency awards stay unallocated. Review contact merges so approved award identity cannot
+change around the donor freeze.
 
-Keep existing standard projects non-NGO by default. Opt-in conversion requires
-reviewed company, normalized unique code, owner, periods and budget. Do not infer
-funding from a customer's contact, project name or analytic account. No allocations
-are synthesized from matching names; any imported historic relationship requires
-an approved mapping and explicit provenance, without fabricated approval metadata.
+Existing projects stay non-NGO. Opt-in conversion needs a reviewed company, unique code,
+owner, periods and budget. Do not infer funding from a customer, project name or analytic
+account. Any imported historic link needs an approved mapping and explicit provenance,
+with no invented approval data.
 
-The implementation plan must stage nullable company addition, reviewed backfill
-and required/company-integrity enforcement safely within a rehearsed upgrade.
-Do not activate restrictive access policies halfway through an incomplete mapping.
-Audit donor/company changes and the native Project company computation as well
-as direct field writes. Install on a fresh disposable database and test upgrade
-with existing grants, shared/company contacts and ordinary projects. Compare IDs,
-record counts, references and financial totals before/after; test repeatability
-and restored access with real non-admin users.
+Stage the upgrade: add nullable company, run the reviewed backfill, then enforce company
+integrity. Do not enable restrictive access halfway through the mapping. Audit donor and
+company changes and the native Project company computation, not only direct writes. Test a
+fresh install and an upgrade with existing grants, shared and company contacts and
+ordinary projects. Compare IDs, counts, references and totals before and after, check
+repeatability, and test access with real non-admin users.
 
-Back up database and filestore together before any authorized persistent upgrade.
-Migration execution requires separate explicit authorization. If a future upgrade
-fails, restore the matching backup with the compatible code version; a code revert
-alone is not a schema/data rollback. Never delete allocations/history to make an
-upgrade pass. Reverting this documentation-only PR has no database effect.
+Back up database and filestore together before any persistent upgrade, which needs
+separate explicit approval. On failure, restore the matching backup with the compatible
+code. A code revert alone is not a data rollback. Never delete allocations or history to
+make an upgrade pass.
 
-## 8. Verification evidence and current limitations
+## 8. Verification, limitations and approval
 
-On 2026-11-07, inspected the running `odoo:20.0-20261015` source. Project model
-SHA-256 remains `5afc68a8064e25935028b00122c379b02de5e1eaafd294e4386b3f9092cdd517`,
-matching NGO-03. Confirmed native manager/customer/date/company/currency/analytic
-fields, inclusive date constraint, computed company dependencies, computed
-currency fallback, and Project's broad manager, employee/portal and company
-access domains. NGO projects must explicitly supply company because native
-Project supports companyless records. Native date writes may normalize both
-dates; validate the final persisted pair in the future extension.
+On 2026-11-07 the running `odoo:20.0-20261015` source was inspected. The Project model
+SHA-256 is `5afc68a8064e25935028b00122c379b02de5e1eaafd294e4386b3f9092cdd517`, same as
+NGO-03. NGO projects must set company explicitly because native Project allows none.
+Native date writes may normalize both dates, so validate the final saved pair.
 
-Current repository grants have one donor, active-donor assignment checks, Viewer
-read/Manager create-read-write ACLs and server action role checks. They have no
-company, allocation, grant archive or unique grant-code field. Direct state writes
-are not a protected grant transition boundary for managers. These limitations
-remain unchanged here. PR #6 merged the NGO-03 design; PR #7 closed unmerged;
-PR #54 merged the NGO-04 requirements, not an implementation. Do not treat merged
-design documentation as implemented controls.
+Current limits: grants have no company, allocation, archive or unique code field, and
+managers can still write state directly. Merged design docs (NGO-03, NGO-04) are not
+implemented controls.
 
-Commands/results for this task are recorded in the
-[NGO-07 task record](../tasks/2026-11-07-ngo-07-grant-project-contract.md).
-
-## 9. Approval and amendment gates
-
-| Gate | Accountable owner | Evidence / status |
+| Gate | Owner | Status |
 |---|---|---|
-| Retain one donor, explicit co-funding allocations and same-company/currency MVP | Requester | Reconfirmed in this chat on 2026-11-07 |
-| Technical and security document review | Independent review agent | Completed 2026-11-07; no actionable findings across all eight changed documents; does not substitute for team approval |
-| Relationship, identifiers, archive and traceability contract | Grants lead + project lead | Team sign-off pending, coordinated by requester in this PR |
-| Company/currency rules, financial invariants and migration approach | Finance + platform lead | Team sign-off pending; actual company mapping remains a per-database migration prerequisite |
-| Exact role mapping and self-approval policy | Finance + security owner | Pending before security/model implementation; deny unapproved financial authority by default |
-| ORM implementation readiness | Tech lead | Requires recorded team contract sign-off and approved permission mapping; implementation has not started here |
+| One donor, explicit co-funding allocations, same company and currency | Requester | Reconfirmed 2026-11-07 |
+| Relationship, identifiers, archive, traceability | Grants lead, project lead | Pending |
+| Company and currency rules, financial invariants, migration | Finance, platform lead | Pending. Company mapping is a per-database prerequisite |
+| Role mapping and self-approval policy | Finance, security owner | Pending. Deny unapproved authority by default |
+| ORM implementation readiness | Tech lead | Needs recorded sign-off and approved permissions |
 
-The requester will review the PR and coordinate the team's decision. Record
-approval with reviewer identity, date and contract version in the PR, then update
-this status. No human reviewer is invented or automatically assigned. Keep #12
-open until the required team review is recorded. A departure from this version's
-cardinality, uniqueness, company, currency, retention or authority rules needs a
-reviewed amendment to this contract and ADR-0003 before implementation.
+Record approval with reviewer, date and contract version in the PR, then update this
+status. Keep #12 open until then. Any change to cardinality, uniqueness, company,
+currency, retention or authority rules needs a reviewed amendment to this contract and
+ADR-0003 first.
