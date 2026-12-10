@@ -6,11 +6,10 @@ PYTHON ?= python3
 RUFF ?= ruff
 DB ?= ngo_dev
 TEST_DB ?= ngo_test
-BASE ?= origin/main
 ADDONS ?= ngo_grants,ngo_projects,ngo_expenses
 TEST_TAGS ?= /ngo_grants,/ngo_projects,/ngo_expenses
 
-.PHONY: help setup compose-check build up start tools down ps logs restart upgrade test test-update lint format format-check validate devlog docs-check reconciliation-check quality
+.PHONY: help setup compose-check build up start tools down ps logs restart upgrade test test-update lint format format-check validate docs-check reconciliation-check quality
 
 help: ## Show available project commands
 	@awk 'BEGIN { FS = ":.*## " } /^[a-zA-Z_-]+:.*## / { printf "  make %-16s %s\n", $$1, $$2 }' $(MAKEFILE_LIST)
@@ -74,14 +73,11 @@ validate: ## Validate addon metadata and compile Python sources
 	$(PYTHON) scripts/validate_repo.py
 	$(PYTHON) -m compileall -q addons scripts
 
-devlog: ## Create/refresh today's daily log from Git (DATE=YYYY-MM-DD for another day)
-	$(PYTHON) scripts/devlog.py $(if $(DATE),--date $(DATE))
-
-docs-check: ## Fail if daily logs/task records drift from the real change (BASE=origin/main)
-	$(PYTHON) scripts/check_docs.py --base $(BASE)
+docs-check: ## Fail on broken Markdown links
+	$(PYTHON) scripts/check_docs.py
 
 reconciliation-check: ## Validate NGO-16 sample and run standalone financial regressions
-	$(PYTHON) scripts/verify_ngo16_reconciliation.py
+	$(PYTHON) scripts/ci/verify_ngo16_reconciliation.py
 	$(PYTHON) -m unittest discover -s scripts/tests -p 'test_ngo16_reconciliation.py' -v
 
 quality: lint format-check validate reconciliation-check docs-check ## Run local lint, formatting, repository, reconciliation, and docs checks

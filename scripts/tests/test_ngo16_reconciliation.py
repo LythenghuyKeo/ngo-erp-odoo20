@@ -9,7 +9,7 @@ import unittest
 from decimal import Decimal, localcontext
 from pathlib import Path
 
-from scripts import verify_ngo16_reconciliation as check
+from scripts.ci import verify_ngo16_reconciliation as check
 
 
 def fact(kind, identifier, parent="", **values):
@@ -679,7 +679,7 @@ class ReconciliationCase(unittest.TestCase):
         run = subprocess.run(
             [
                 sys.executable,
-                str(check.ROOT / "scripts/verify_ngo16_reconciliation.py"),
+                str(check.ROOT / "scripts/ci/verify_ngo16_reconciliation.py"),
                 str(self.write(rows)),
             ],
             capture_output=True,
@@ -692,7 +692,7 @@ class ReconciliationCase(unittest.TestCase):
         self.assertNotIn("999", run.stderr)
 
     def test_cli_when_sample_valid_returns_success_and_missing_file_fails(self):
-        command = [sys.executable, str(check.ROOT / "scripts/verify_ngo16_reconciliation.py")]
+        command = [sys.executable, str(check.ROOT / "scripts/ci/verify_ngo16_reconciliation.py")]
         good = subprocess.run(command, capture_output=True, text=True, check=False)
         self.assertEqual(good.returncode, 0, good.stderr)
         self.assertIn("NGO16_OK", good.stdout)

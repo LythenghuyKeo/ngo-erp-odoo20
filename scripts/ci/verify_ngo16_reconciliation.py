@@ -10,7 +10,7 @@ from datetime import date
 from decimal import Decimal, localcontext
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parents[1]
+ROOT = Path(__file__).resolve().parents[2]
 DEFAULT_WORKSHEET = ROOT / "docs/examples/ngo-16-reconciliation.csv"
 MEASURES = (
     "award",
