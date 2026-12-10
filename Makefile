@@ -7,8 +7,8 @@ RUFF ?= ruff
 DB ?= ngo_dev
 TEST_DB ?= ngo_test
 BASE ?= origin/main
-ADDONS ?= ngo_grants,ngo_projects
-TEST_TAGS ?= /ngo_grants,/ngo_projects
+ADDONS ?= ngo_grants,ngo_projects,ngo_expenses
+TEST_TAGS ?= /ngo_grants,/ngo_projects,/ngo_expenses
 
 .PHONY: help setup compose-check build up start tools down ps logs restart upgrade test test-update lint format format-check validate devlog docs-check reconciliation-check quality
 

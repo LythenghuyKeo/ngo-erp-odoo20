@@ -1,7 +1,7 @@
 {
     "name": "NGO Projects",
     "summary": "Company-scoped NGO projects and traceable grant funding allocations",
-    "version": "20.0.1.0.0",
+    "version": "20.0.1.1.0",
     "category": "Services/Project",
     "license": "LGPL-3",
     "depends": ["project", "ngo_grants"],
@@ -11,6 +11,7 @@
         "views/project_views.xml",
         "views/allocation_views.xml",
         "views/grant_views.xml",
+        "views/budget_views.xml",
     ],
     "installable": True,
     "application": True,
