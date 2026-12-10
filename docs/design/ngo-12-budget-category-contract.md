@@ -1,452 +1,192 @@
-# NGO-12: Budget Categories and Reporting Dimensions
+# NGO-12: Budget Categories
 
-**Status:** Approved for implementation — business sign-off pending  
-**Date:** 2026-11-17  
-**Issue:** [NGO-12 / #17](https://github.com/LythenghuyKeo/ngo-erp-odoo20/issues/17)  
-**Target:** Odoo 20 Community Edition  
-**Module:** `ngo_grants`  
-**Model:** `ngo.budget.category`
+**Status:** Approved for implementation. Business sign-off pending.
+**Issue:** [NGO-12 / #17](https://github.com/LythenghuyKeo/ngo-erp-odoo20/issues/17)
+**Addon:** `ngo_grants` **Model:** `ngo.budget.category`
 
 ## 1. Purpose
 
-Introduce company-scoped budget categories as reusable master data for future grant budgeting, expense classification, procurement, and financial reporting.
+A budget category says what kind of cost an expense is. It is reusable master data for future
+budgets, expenses, procurement and reports. It is not an allocation, a transaction, a balance, an
+accounting account or a donor eligibility rule.
 
-This implementation must follow Odoo 20 ORM conventions, OCA-style addon organization, multi-company security, database integrity, and upgrade-safe development practices.
+## 2. Scope
 
-A budget category represents the classification of an expenditure. It does not represent an allocation, transaction, financial balance, accounting account, or donor eligibility authorization.
+In scope: the model, its access rules and company restriction, code rules and constraints, archive
+and restore, list/form/search views and menu, and tests.
 
-## 2. Scope and existing evidence
+Out of scope: allocations and budget lines, expense requests and reservations, Procurement and
+Accounting links, currency conversion, donor reports and snapshots, new project or period models.
 
-### In scope
+Assumptions:
 
-- Create the `ngo.budget.category` model.
-- Add category access permissions and company restrictions.
-- Implement code normalization and database constraints.
-- Enforce immutable category identity.
-- Support authorized archive and restore operations.
-- Add list, form, search, and menu integration.
-- Add automated ORM, security, and lifecycle tests.
-- Document category examples and future ownership contracts.
+- Grant Viewer and Grant Manager groups already exist and stay as they are.
+- `ngo_grants` depends only on `base`. Add no dependency on Accounting, Purchase, Project or other
+  NGO addons.
+- NGO-03 and NGO-04 are plans, not working features. NGO-07 is not yet verified.
+- Recheck the Odoo runtime before coding. It was last checked against `20.0-20261015`.
 
-### Out of scope
-
-- Grant allocation and budget-line creation.
-- Expense requests and budget reservations.
-- Procurement and Accounting integrations.
-- Account whitelists and posting enforcement.
-- Currency conversion and financial calculations.
-- Donor reports, exports, or snapshots.
-- New project, period, or financial ledger models.
-
-### Existing-system assumptions
-
-The grant registry already includes donor, amount, currency, optional dates, and lifecycle information.
-
-Grant Viewer and Grant Manager groups already exist and must be preserved.
-
-The module currently depends on `base`. This task must not introduce dependencies on Accounting, Purchase, Project, or future NGO addons.
-
-NGO-03 and NGO-04 contain proposed future integrations, not proof of implemented functionality. NGO-07 remains unverified.
-
-The previously inspected Odoo source baseline was `20.0-20261015`, commit `49529f034a60e4e9838e08e0a5616e5f2f38c601`. Reconfirm the runtime baseline before implementation.
-
-## 3. Category data contract
+## 3. Data contract
 
 | Field | Type | Required | Rules |
 |---|---|---|---|
-| `code` | Char | Yes | Immutable, uppercase ASCII, 2–16 characters |
-| `name` | Char | Yes | Trimmed, nonblank, editable |
-| `description` | Text | Yes | Trimmed, nonblank, editable |
-| `company_id` | Many2one → `res.company` | Yes | Defaults to current company, immutable |
-| `active` | Boolean | Yes | Defaults to true, controls archival visibility |
+| `code` | Char | Yes | Never changes. Uppercase ASCII, 2-16 characters |
+| `name` | Char | Yes | Trimmed, not blank, editable |
+| `description` | Text | Yes | Trimmed, not blank, editable |
+| `company_id` | Many2one `res.company` | Yes | Defaults to current company, never changes |
+| `active` | Boolean | Yes | Defaults to true |
 
-### 3.1 Code identity
+**Code.** Must match `^[A-Z][A-Z0-9_]{1,15}$`. It is unique per company, archived records included,
+and is never reused. Input is trimmed and lowercase ASCII becomes uppercase. Other characters are
+rejected, with no Unicode case folding. Never use a code without its company as an external
+identifier. Inside Odoo, link by record ID.
 
-A valid code:
+**Name and description.** Reword them only if the meaning stays the same. A real change of meaning
+needs a new code. Names are labels, not join keys.
 
-- Matches `^[A-Z][A-Z0-9_]{1,15}$`.
-- Begins with an ASCII letter.
-- Contains only uppercase ASCII letters, digits, and underscores.
-- Is unique within its company, including archived records.
-- Cannot change after creation.
-- Cannot be recycled for another category.
+**Company.** Every category has exactly one company. There are no shared categories. On create, an
+explicit `company_id` must be one of the user's enabled companies, for RPC and imports too. A
+default company is not an authorization check.
 
-For input normalization, trim surrounding ASCII whitespace and convert ASCII lowercase letters to uppercase. Reject unsupported characters rather than applying Unicode case folding.
+**Archive.** Archiving keeps the record and its history, hides it from normal searches, and changes
+no financial classification. Restoring reuses the same record. Normal operations cannot delete a
+category, but module uninstall must still work through the standard framework path. No context flag
+may bypass this.
 
-A code must never be used without company scope as an external identifier.
+**Copy.** The caller must give a new code. The copy stays in the same company unless creation rules
+allow another enabled company, and passes the same checks as a create.
 
-Inside Odoo, relational references use the record ID.
+## 4. Integrity and ORM rules
 
-### 3.2 Name and description
+The database has the final say. A search before insert does not stop concurrent duplicates.
 
-Both fields must be nonblank after trimming surrounding whitespace.
+Constraints: unique `(company_id, code)` (active and archived), valid code format, non-blank name
+and description, required company. Do not repeat a constraint the field already creates.
 
-Editing their wording is permitted only when the classification's business meaning remains unchanged. A material change in classification meaning requires a new category code.
-
-Names are display labels, not relational join keys.
-
-### 3.3 Company assignment
-
-Every category belongs to exactly one company.
-
-No shared or company-neutral categories are permitted.
-
-Creation with an explicitly supplied `company_id` must validate that the company is among the requesting user's enabled companies, even for RPC calls and imports.
-
-A default company is not an authorization mechanism.
-
-### 3.4 Archival lifecycle
-
-Archiving must:
-
-- Preserve category identity.
-- Preserve historical references.
-- Exclude the record from ordinary active-record searches.
-- Never release commitments or change financial classifications.
-
-Restoration must reuse the same record.
-
-Hard deletion is prohibited through ordinary business operations. Legitimate module uninstall must remain possible under a controlled, verified framework path; no general-purpose context-based deletion bypass is permitted.
-
-### 3.5 Duplication
-
-Copying requires the caller to explicitly supply a new code.
-
-The copy must remain within the same company unless the creation policy expressly permits a different enabled company.
-
-Copied values must pass the same validation and authorization requirements as ordinary creation.
-
-## 4. Data integrity and ORM enforcement
-
-### 4.1 Database constraints
-
-The database is authoritative for stored-data invariants.
-
-Required constraints:
-
-- Unique `(company_id, code)` across active and inactive records.
-- Valid canonical code format.
-- Nonblank normalized name.
-- Nonblank normalized description.
-- Required company identity.
-
-Where an ORM field declaration already provides an appropriate database constraint, avoid unnecessary duplication.
-
-A pre-insert ORM search is not sufficient to guarantee uniqueness under concurrent requests.
-
-### 4.2 ORM operations
-
-| Operation | Enforcement |
+| Operation | Rule |
 |---|---|
-| `create()` | Normalize, validate fields, authorize company, call `super()` |
-| `write()` | Reject explicit changes to code/company, enforce permissions and field validation |
-| `unlink()` | Reject ordinary hard deletion |
-| `copy()` | Require explicit new code; retain normal creation protections |
-| `action_archive()` | Require Grant Manager authorization |
-| `action_unarchive()` | Require Grant Manager authorization |
-| Direct `active` write | Apply identical archive/restore authorization |
+| `create()` | Normalize, validate, check company access, call `super()`. Use `@api.model_create_multi` |
+| `write()` | Reject any explicit `code` or `company_id`, even with the same value |
+| `unlink()` | Reject ordinary deletion |
+| `copy()` | Require a new code |
+| `action_archive()`, `action_unarchive()`, direct `active` write | Grant Manager only |
 
-Explicit writes to `code` or `company_id` must be rejected even when the supplied value equals the existing value.
+Multi-record operations work without `ensure_one()`. A forbidden batch fails as a whole. Use
+standard, translatable Odoo exceptions with useful messages that do not reveal records of other
+companies. Never turn unexpected database errors into success. Use plain ORM: no repository layer or
+service framework. Future financial logic belongs in the addon that owns it.
 
-Use `@api.model_create_multi` for batch-safe creation.
+## 5. Security
 
-Support multi-record operations without unnecessary `ensure_one()` restrictions.
-
-Forbidden batch operations must fail atomically within the normal transaction.
-
-Avoid recursive ORM overrides and preserve expected return values.
-
-### 4.3 Error handling
-
-Use standard Odoo exceptions and translatable messages.
-
-Business validation failures should produce actionable errors without exposing unauthorized cross-company records.
-
-Unexpected database or programming errors must not be silently converted into success.
-
-### 4.4 Layering decisions
-
-For this bounded master-data model, use Odoo's standard ORM, model methods, access controls, and constraints.
-
-Do not introduce a generic repository interface, separate service framework, custom database abstraction, or duplicated domain entity.
-
-Complex future financial logic belongs to its owning addon rather than accumulating inside `ngo.budget.category`.
-
-## 5. Security contract
-
-### 5.1 Access permissions
-
-| User role | Read | Create | Edit | Archive/restore | Delete |
+| Role | Read | Create | Edit | Archive/restore | Delete |
 |---|---|---|---|---|---|
 | Grant Viewer | Yes | No | No | No | No |
 | Grant Manager | Yes | Yes | Yes | Yes | No |
-| Ordinary internal user | No | No | No | No | No |
-| Portal user | No | No | No | No | No |
+| Internal user, portal user | No | No | No | No | No |
 
-Framework superuser privileges and uninstall behavior are separate from business-role permissions.
+- A global company restriction covers read, create, write and delete: `company_id` must be in the
+  user's enabled `company_ids`. It holds for RPC, imports and the UI.
+- Add no broad group access just to show the menu.
+- Do not use `sudo()`, raw SQL or context overrides to get around business security.
+- Use `_check_company_auto` and `check_company` on future relational fields. They do not replace
+  access checks.
 
-### 5.2 Record rules
+## 6. User interface
 
-Apply a global company restriction for the category model:
+Menu **NGO ERP -> Budget Categories**, with standard list, form and search views. Show code and
+name together (`TRV - Travel`), search by both, filter active and archived, and order by code then
+ID. Show controls by permission; this is for usability, not security. No custom JavaScript or
+controllers.
 
-`company_id` must belong to the current user's enabled `company_ids`.
+## 7. Sample categories
 
-The rule must apply to read, create, write, and delete record-rule evaluation.
-
-Keep the restriction effective for direct RPC, imports, and ordinary UI actions.
-
-Do not add broad group ACLs merely to make the menu visible.
-
-### 5.3 Authorization requirements
-
-- Verify real-user ACL and record-rule behavior.
-- Check explicit company assignments during creation.
-- Protect both archive action methods and direct `active` writes.
-- Verify users with multiple unrelated group memberships.
-- Do not use `sudo()`, raw SQL, or context overrides to circumvent business security.
-- Use `_check_company_auto` and `check_company` on appropriate future relational fields, without mistaking them for record-access authorization.
-
-## 6. User interface requirements
-
-Expose categories under:
-
-**NGO ERP → Budget Categories**
-
-Provide standard Odoo list, form, and search views.
-
-The interface must:
-
-- Show code and label clearly, for example `TRV — Travel`.
-- Support search by code and name.
-- Offer active/archived filters.
-- Default to stable ordering by code and ID.
-- Expose appropriate create/edit/archive controls based on user permissions.
-- Keep historical archived records available to authorized users.
-
-UI restrictions are usability controls, not security boundaries.
-
-No custom JavaScript, controllers, or frontend framework is required for this task.
-
-## 7. Sample category definitions
-
-The following examples are documentation fixtures only. They are not automatically installed configuration and do not imply donor approval.
+Documentation examples only. They are not installed and do not mean donor approval. Classify by
+funded purpose, not product label. A category alone does not decide donor eligibility, tax
+treatment, capitalization or reimbursement.
 
 | Code | Name | Description |
 |---|---|---|
-| PER | Personnel | Staff salaries and employer costs attributable to the funded activity. |
-| TRV | Travel | Activity travel, accommodation and permitted per diem costs. |
-| EQP | Equipment | Durable equipment purchased for the funded activity; capitalization treatment requires finance approval. |
-| SUP | Supplies | Non-medical consumables used to deliver the funded activity. |
-| MED | Medical supplies | Clinical consumables and medicines; exclude general office supplies. |
-| IND | Indirect costs | Donor-approved shared overhead charged through a manual budget line; no automatic percentage. |
+| PER | Personnel | Staff salaries and employer costs for the funded activity |
+| TRV | Travel | Activity travel, accommodation and permitted per diem |
+| EQP | Equipment | Durable equipment; capitalization needs finance approval |
+| SUP | Supplies | Non-medical consumables |
+| MED | Medical supplies | Clinical consumables and medicines; not general office supplies |
+| IND | Indirect costs | Donor-approved shared overhead on a manual budget line; no automatic percentage |
 
-Classify expenditures by funded purpose rather than product labels.
+## 8. Future work
 
-Category membership does not automatically establish donor eligibility, tax treatment, capitalization, or reimbursement authorization.
+Plans for later issues, not part of NGO-12.
 
-## 8. Future dimension ownership
-
-These are architecture contracts for future issues, not part of the NGO-12 implementation.
-
-| Concept | Source of truth | Proposed addon owner |
+| Concept | Source of truth | Addon |
 |---|---|---|
-| Category | `ngo.budget.category` | `ngo_grants` |
-| Grant | Existing `ngo.grant` | `ngo_grants` |
-| Project | Extended `project.project` | `ngo_projects` |
-| Funding allocation | `ngo.project.grant.allocation` | `ngo_projects` |
-| Budget line | Allocation × category | `ngo_projects` |
-| Expense request | Future request/funding split | `ngo_expenses` |
-| Procurement and actuals | PO/accounting integration | `ngo_procurement` |
-| Reporting period | Inclusive report start/end parameters | `ngo_reporting` |
-| Financial report | Authorized read-only projections | `ngo_reporting` |
+| Category, grant | `ngo.budget.category`, `ngo.grant` | `ngo_grants` |
+| Project, allocation, budget line | `project.project`, `ngo.project.grant.allocation`, allocation and category | `ngo_projects` |
+| Expense request | Request and funding split | `ngo_expenses` |
+| Procurement and actuals | Purchase order and accounting | `ngo_procurement` |
+| Reporting | Start/end parameters, read-only projections | `ngo_reporting` |
 
-Dependency direction:
+Dependencies point one way: `ngo_projects` depends on `ngo_grants`, and `ngo_grants` never depends
+on its consumers.
 
-`ngo_projects` → `ngo_grants`
+- Later models check company consistency on the server. New budget lines and expense choices reject
+  inactive categories. History, refunds and reversals keep their archived category. Use restrictive
+  deletion on historical links.
+- NGO-03 proposes inclusive allocation dates and one currency per allocation. NGO-04 proposes
+  category budgets per allocation, not per month. Report periods can be any donor date range and do
+  not change budget identity.
+- Actual spending comes from accounting entries, not approved requests.
+- Currency conversion uses explicit, dated rates and stored converted amounts, with no recalculation
+  when rates change. Never add different currencies without conversion.
+- Funding receipts belong in grant subtotals, not on category rows. Commitments use their effective
+  run date when actuals use another cutoff.
+- Archiving a category never changes historical totals. Immutable report snapshots are not part of
+  this task.
 
-Future expense, procurement, and reporting addons consume the appropriate grant/budget contracts.
+All of these need separate work and business approval.
 
-`ngo_grants` must not depend back on its consumers.
+## 9. Acceptance tests
 
-### Future relational integrity
+Use real non-admin users for every authorization test.
 
-Budget lines, allocations, expenses, and projects must enforce company consistency server-side.
+- **Identity:** valid and invalid codes, lowercase normalization, bad characters, wrong length,
+  blank or whitespace-only name and description. Duplicate code in one company fails. The same code
+  works in different authorized companies. A duplicate of an archived code fails. Concurrent inserts
+  give one uniqueness failure.
+- **Lifecycle:** `code` and `company_id` are immutable, including same-value writes. Descriptive
+  fields are editable. Copy needs a new code. Archive and restore keep identity, and archived
+  records stay readable by authorized users. Hard delete is rejected, and uninstall works without a
+  broad bypass.
+- **Security:** viewer reads only. Manager creates, edits, archives and restores. Internal and portal
+  users are denied. Unauthorized archive and direct `active` writes are denied. Cross-company read,
+  search, create, write and import are denied, including mixed enabled companies and multiple
+  groups. RPC works without `sudo()`.
+- **Batch and upgrade:** batch create with valid and invalid rows, multi-record write and archive,
+  full rollback of forbidden batches. Fresh install works. Upgrade keeps existing grants. Security
+  and XML data load.
 
-New budget lines and new expense selections must reject inactive categories.
+## 10. Deployment and rollback
 
-Existing obligations, historical entries, refunds, and reversals retain their original archived-category references.
+The change only adds a model. Do not backfill, rename, assign companies to or migrate existing grant
+rows.
 
-Use restrictive deletion behavior for historical relational links.
+1. Confirm the Odoo 20 runtime and dependencies. Bump the addon version.
+2. Run tests on disposable databases, fresh install and upgrade.
+3. Back up the database and filestore together. Keep the previous app version available.
 
-## 9. Future financial and reporting contracts
+To roll back, restore the matching database and filestore with the previous app version. Deleting
+tables by hand is not a rollback. Do not upgrade the persistent stack during verification.
 
-NGO-03 proposes inclusive grant/project allocation eligibility dates and a common allocation currency.
+## 11. Approval gates
 
-NGO-04 proposes category budgets accumulated per allocation, rather than separate monthly category identities.
+- **Technical: approved.** Mandatory: company check on create, same rules on every write path,
+  database-backed constraints, verified ACLs and record rules, batch-safe ORM, fresh-install and
+  upgrade tests.
+- **Code review: pending.** Check Odoo 20 API use, no ORM bypasses, constraints and races, correct
+  registration of model, security and views, no change to existing grant behavior, no extra
+  dependencies, clear tests and errors.
+- **Business: pending.** Finance, grants and reporting owners approve category names and guidance,
+  donor expense eligibility, future budget ownership, any account whitelist, and reporting and audit
+  needs.
 
-Report periods may be arbitrary donor date ranges and do not alter budget identity.
-
-Actual expenditure must derive from accounting entries, not merely approved requests.
-
-Future currency conversion must use explicit, dated exchange rates and stored converted amounts, avoiding retrospective recalculation when rates change.
-
-Different currencies must not be summed without conversion.
-
-Funding receipts belong to grant subtotals, not repeated category rows.
-
-Commitments and availability must be identified by their effective run date when actuals use a different reporting cutoff.
-
-Archiving a category must not alter historical financial totals.
-
-Historical exported reports should be retained where exact past display labels are required. Immutable reporting snapshots remain outside this task.
-
-All of these requirements require separate implementation and business approval.
-
-## 10. Proposed module organization
-
-```text
-ngo_grants/
-├── __init__.py
-├── __manifest__.py
-├── models/
-│   ├── __init__.py
-│   └── budget_category.py
-├── security/
-│   ├── ir.model.access.csv
-│   └── budget_category_security.xml
-├── views/
-│   └── budget_category_views.xml
-├── tests/
-│   ├── __init__.py
-│   ├── test_budget_category.py
-│   └── test_budget_category_security.py
-└── readme/
-    ├── DESCRIPTION.rst
-    └── USAGE.rst
-```
-
-Existing files and conventions must be preserved; this tree shows only relevant additions.
-
-Use standard Odoo manifest loading, model registration, XML views, and security data.
-
-Keep implementation responsibilities compact and avoid overengineering.
-
-## 11. Mandatory acceptance tests
-
-### Identity and validation
-
-- Valid and invalid codes.
-- Lowercase ASCII normalization.
-- Unsupported characters and incorrect length.
-- Blank and whitespace-only name/description.
-- Duplicate code within the same company.
-- Same code across different authorized companies.
-- Duplicate code when an archived record already exists.
-- Concurrent inserts with one authoritative uniqueness failure.
-
-### Lifecycle
-
-- Immutable code and company.
-- Same-value identity write rejection.
-- Editing descriptive fields.
-- Copy requires explicit new code.
-- Archive and restore preserve identity.
-- Hard deletion rejection.
-- Archived records remain available for authorized historical reads.
-- Controlled uninstall behavior does not rely on a broad permission bypass.
-
-### Security
-
-- Viewer read access only.
-- Manager create/edit/archive/restore.
-- Ordinary internal and portal access denial.
-- Unauthorized archive and direct `active` writes.
-- Cross-company read, search, create, write, and import denial.
-- Mixed enabled-company behavior.
-- Multiple-group permission combinations.
-- Ordinary RPC behavior without `sudo()`.
-
-### Batch and upgrade behavior
-
-- Batch creation with valid and invalid inputs.
-- Multi-record write and archive.
-- Atomic rollback of forbidden batches.
-- Fresh module installation.
-- Upgrade with existing grant records preserved.
-- Security and XML data load correctly.
-
-Tests must use real non-admin users wherever authorization behavior is being verified.
-
-## 12. Deployment and rollback
-
-The category model is an additive change.
-
-No existing grant rows may be backfilled, renamed, company-assigned, or otherwise migrated under this issue.
-
-Before deployment:
-
-1. Confirm the target Odoo 20 runtime and dependency compatibility.
-2. Bump the addon version according to repository conventions.
-3. Run automated tests on disposable databases.
-4. Verify fresh installation and upgrade paths.
-5. Back up the database and corresponding filestore together.
-6. Deploy with the approved previous application version available for recovery.
-
-For rollback, restore the matched pre-upgrade database and filestore with the corresponding previous application version.
-
-Do not treat manual table deletion as a valid rollback.
-
-The persistent production stack must not be upgraded during implementation verification.
-
-## 13. Review and approval gates
-
-### Technical gate — Approved contract
-
-The implementation may proceed once development follows all requirements in this document.
-
-The following are mandatory:
-
-- Company authorization at creation.
-- Mutation-path consistency.
-- Database-backed invariants.
-- Verified ACL and global record-rule security.
-- Batch-safe ORM operations.
-- Fresh-install and upgrade tests.
-
-### Code review gate — Pending
-
-A separate implementation review must check:
-
-- Exact Odoo 20 API compatibility.
-- No unauthorized ORM bypasses.
-- Database constraints and race behavior.
-- Correct model, security, and view registration.
-- No unexpected changes to existing grant behavior.
-- No unnecessary cross-addon dependencies.
-- Maintainable tests and understandable errors.
-
-### Business gate — Pending
-
-Finance, grants, and reporting owners must approve:
-
-- Category names and classification guidance.
-- Donor-specific expense eligibility.
-- Future allocation/budget ownership.
-- Any future accounting account whitelist.
-- Reporting and audit requirements.
-
-NGO-07 must be independently verified before implementing expense reservations or funding splits.
-
-## 14. Final decision
-
-**Decision: APPROVED FOR IMPLEMENTATION**
-
-The NGO-12 category registry is accepted as an independent, company-scoped master-data component.
-
-The scope is deliberately limited to category identity, classification metadata, lifecycle, access control, and future integration contracts.
-
-No financial posting, budget reservation, allocation, or reporting functionality is authorized by this approval.
-
-**Implementation principle:** All business invariants must be enforced through authoritative server-side boundaries, and alternative mutation paths must satisfy the same rules.
-
-**Outstanding approval:** Finance and grants business sign-off before operational use.
+NGO-07 must be verified before expense reservations or funding splits. Approval covers only the
+category registry. It does not authorize posting, reservations, allocations or reporting.
