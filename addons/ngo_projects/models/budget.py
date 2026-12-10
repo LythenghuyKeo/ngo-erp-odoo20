@@ -159,7 +159,6 @@ class NgoBudgetLine(models.Model):
     amount = fields.Monetary(required=True, currency_field="currency_id")
     currency_id = fields.Many2one(
         "res.currency",
-        required=True,
         readonly=True,
         related="allocation_id.currency_id",
         store=True,
