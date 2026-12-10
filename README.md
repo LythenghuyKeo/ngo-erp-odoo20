@@ -194,6 +194,12 @@ make validate             # Validate manifests, XML, CSV, and Python syntax
 make quality              # Run lint, format check, and repository validation
 ```
 
+`make quality` also runs `make reconciliation-check`: the standalone NGO-16 financial
+worksheet validator and regression suite. See the [NGO-16 contract](docs/design/ngo-16-financial-reporting-contract.md)
+for approved financial policies and [fictional reconciliation data](docs/examples/ngo-16-reconciliation.csv).
+This checks declared source relationships and Decimal arithmetic; it does not extract Odoo
+accounting data or implement financial reporting, posting, approval or export workflows.
+
 CI enforces Ruff linting and formatting on pull requests and pushes to `main`. For changes to Python models, XML, security, or the manifest, run `make upgrade`; it stops Odoo while applying the upgrade and restarts the service afterward, even if the upgrade command fails.
 
 ### Local automated Odoo tests
