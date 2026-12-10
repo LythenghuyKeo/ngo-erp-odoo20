@@ -1,5 +1,7 @@
 from odoo.tests.common import TransactionCase, new_test_user
 
+from .common import FundingCase
+
 
 class TestBudgetLine(TransactionCase):
     """Tests for ngo.budget.line model."""
@@ -74,3 +76,33 @@ class TestBudgetLine(TransactionCase):
         manager_model = self.env["ngo.budget.line"].with_user(self.manager)
         # This should not raise an AccessError
         manager_model.search([])
+
+
+class TestBudgetLineCurrency(FundingCase):
+    """Regression coverage for stored related budget currency."""
+
+    def test_budget_line_inherits_currency_on_create(self):
+        allocation = self._allocation(
+            project=self._project(code="CURRENCY-REGRESSION"),
+        )
+
+        category = self.env["ngo.budget.category"].create(
+            {
+                "code": "CUR_REGRESSION",
+                "name": "Currency Regression",
+                "description": "Validate allocation currency inheritance",
+                "company_id": allocation.company_id.id,
+            }
+        )
+
+        line = self.env["ngo.budget.line"].create(
+            {
+                "allocation_id": allocation.id,
+                "category_id": category.id,
+                "amount": 100,
+            }
+        )
+
+        self.assertTrue(line.exists())
+        self.assertEqual(line.currency_id, allocation.currency_id)
+        self.assertEqual(line.company_id, allocation.company_id)
