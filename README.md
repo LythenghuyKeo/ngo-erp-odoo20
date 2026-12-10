@@ -340,3 +340,19 @@ must review them with a reason or withdraw them to Draft for correction. Archive
 categories retain history; fresh approval requires an active category. Existing
 expense requests remain budget-neutral. See the
 [NGO-17 design](docs/design/ngo-17-grant-budget-allocation.md) for migration and recovery.
+
+## NGO-18 expense submission
+
+Expense Requesters can submit their own Draft requests with **Submit**. Submission
+rechecks the active grant, active category, company, positive amount and eligible
+dates. Project-linked requests additionally require an unarchived NGO project and
+an approved grant allocation. Project activation and approved category budgets are
+not required. Grant-only requests remain supported.
+
+Submitted requests are frozen and cannot be deleted or resubmitted. Managers may
+prepare another requester's draft but cannot submit it on their behalf. Existing
+funding safeguards continue for submitted requests. Submission creates no approval,
+reservation, budget consumption or accounting entry. Final approval remains deferred.
+Submitted requests currently have no return/cancel action; resolving their funding
+blockers requires the future approval/resolution workflow. Review drafts carefully
+before submitting them.

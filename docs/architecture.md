@@ -13,7 +13,7 @@ Develop an Odoo-based NGO ERP for grant and project oversight, expense approvals
 | Area | Phase 1 intent | Proposed addon | Starter status |
 |---|---|---|---|
 | Grants & Projects | Donors, grants, projects, budgets, funding | `ngo_grants`, `ngo_projects` | **Grant/project registries and allocations; project activation deferred** |
-| Expense Requests & Approvals | Submit/validate/approve expenses, enforce budgets | `ngo_expenses` | Planned |
+| Expense Requests & Approvals | Submit/validate/approve expenses, enforce budgets | `ngo_expenses` | Draft requests and submission validation; final approval/reservation deferred |
 | Procurement & Finance | Vendors, POs, vendor bills, project expense links | `ngo_procurement` | Planned |
 | Reporting | Budget vs actual, remaining funds, exports | `ngo_reporting` | Planned |
 
@@ -347,3 +347,15 @@ serialize changes with parent mutations; category row locks protect selection ag
 archival. Displayed totals use normal access; private complete integrity reads never
 return hidden records or sums. No accounting or reservation system is added.
 See [NGO-17 design](design/ngo-17-grant-budget-allocation.md).
+
+
+## NGO-18 expense submission boundary
+
+`ngo_expenses` owns Draft to Submitted requests. Only the original requester with
+requester rights can submit; the public action checks ORM access and validates the
+whole batch before writing. Submitted requests are immutable. Grant/project funding
+locks and category archival locks serialize eligibility checks with parent changes.
+Existing draft funding blockers also cover submitted requests. Submission reserves
+and consumes no funds; category budgets and project activation are not prerequisites.
+Final approval and submitted return/cancellation remain deferred. See
+[treatment and verification](tasks/2026-11-22-ngo-18-expense-submission.md).
