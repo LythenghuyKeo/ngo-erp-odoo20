@@ -1,225 +1,148 @@
-# NGO-16 — Financial Reporting Data Contract
+# NGO-16: Financial Reporting Data Contract
 
-Issue: [#21](https://github.com/LythenghuyKeo/ngo-erp-odoo20/issues/21). Baseline: 8a02844.
-Policy decisions confirmed by the requester on 2026-11-21.
+Issue: [#21](https://github.com/LythenghuyKeo/ngo-erp-odoo20/issues/21). Baseline: 8a02844. Policy decisions confirmed by the requester on 2026-11-21.
 
-## 1. Delivery boundary
+## 1. Scope
 
-This contract, fictional source-linked CSV worksheet, standard-library Decimal validator and
-regression tests implement NGO-16's documentation/reconciliation scope. They are not an Odoo
-report, export, accounting adapter, approval workflow or authorization mechanism. No database
-connection or business-record mutation is performed. A successful worksheet check proves its
-declared arithmetic and relationships, not the authenticity/completeness of accounting data.
+This contract, a fictional CSV worksheet, a standard-library Decimal validator and its tests cover the documentation and reconciliation part of NGO-16. They are not an Odoo report, export, accounting adapter, approval workflow or authorization mechanism. Nothing connects to a database or changes records. A passing check proves the worksheet's arithmetic and links, not that the accounting data is genuine or complete.
 
-NGO-04 is a merged proposal, NGO-12 a merged category specification. Category/budget/expense
-implementations and NGO-15 procurement are unmerged dependencies. Existing grants, projects,
-allocations and allocation events are implemented. Missing operational sources below must
-remain unavailable, never substituted with zero in a future report.
+Dependencies:
 
-The original audit is preserved as a dated pre-implementation observation in
-[the audit record](../tasks/2026-11-21-ngo-16-independent-verification.md).
+- Implemented: grants, projects, allocations, allocation events.
+- Merged as specs only: NGO-04 (proposal), NGO-12 (category spec).
+- Not merged: category, budget and expense code, and NGO-15 procurement.
+- A future report must show missing sources as unavailable, never as zero.
 
-## 2. Approved financial policies
+## 2. Policies
 
-- A worksheet contains one company and its currency, with explicit currency decimal places.
-  Every parent/child must agree. No FX or cross-company/currency grand total is supported.
-  Separate files may describe different companies/currencies; they must never be summed.
-- Reporting is current state at a declared extraction date. `as_of` must equal `extracted_on`;
-  historical reconstruction is rejected. An archived fictional worksheet is an immutable
-  example of a declared snapshot, not proof Odoo can reconstruct past balances.
-- Actual includes only posted vendor expense lines and their explicitly linked posted credits
-  or reversals. Include the documented nonrecoverable tax charged to an approved expense
-  account and attributed to the same budget line. Exclude recoverable VAT, manual journals,
-  stock valuation and FX. The source tax breakdown is required; no tax-rate inference.
-- Commitments use the same eligible cost basis: net cost plus documented nonrecoverable tax.
-  Only posted attributed bills/credits convert commitments. Native `qty_invoiced` is not the
-  source because it includes draft bills in pinned Odoo 20.
-- Partial releases are retained amounts. Final release or cancellation is an explicit approved
-  closure: open commitment stays zero after subsequent credits. Actual still decreases.
-- Paid is attributed vendor cash settlement, including partial payments and gross cash tax
-  components; cash refunds reduce Paid. Credit offsets, write-offs, transfers and FX are not
-  cash. Received is attributed donor cash at grant level, reduced by donor cash refunds.
-  Neither Paid nor Received changes expenditure or Available; receipts do not cap spending.
-- Full eligible overbilling is Actual. Report negative availability and overbilling; never
-  clamp Actual or Available to zero. This read-only tool does not block accounting posting.
-- Awards/allocations/budgets/releases need approval reference, date, actor and declared role.
-  Grant Approver approves awards; Funding Approver approves allocations, budgets and releases.
-  Unverified legacy awards are excluded; approved closed grants remain in financial totals.
-  A writable state alone is insufficient evidence. CSV role declarations are not real user
-  authorization; future extraction must verify immutable evidence under normal Odoo access.
+- **One company, one currency per worksheet,** with declared decimal places. No FX and no cross-company or cross-currency totals. Separate files are never summed.
+- **Current state only.** `as_of` must equal `extracted_on`. Historical rebuilds are rejected. An archived sample is an example snapshot, not proof Odoo can rebuild past balances.
+- **Actual** is posted vendor expense lines plus their linked posted credits or reversals. It includes documented non-recoverable tax on an approved expense account, attributed to the same budget line. It excludes recoverable VAT, manual journals, stock valuation and FX. The tax breakdown comes from the source; tax rates are never guessed.
+- **Commitments** use the same cost basis: net cost plus documented non-recoverable tax. Only posted, attributed bills and credits convert commitments. Native `qty_invoiced` is not used because it includes draft bills in pinned Odoo 20.
+- **Releases.** A partial release is a retained amount. A final release or cancellation is an approved closure: open stays zero after later credits, while Actual still falls.
+- **Paid** is attributed vendor cash, including partial payments and gross cash tax. Cash refunds reduce Paid. Credit offsets, write-offs, transfers and FX are not cash. **Received** is attributed donor cash at grant level, minus donor refunds. Neither changes spending or Available, and receipts do not cap spending.
+- **Overbilling.** Full eligible overbilling is Actual. Report negative availability and overbilling. Never clamp Actual or Available to zero. This read-only tool does not block posting.
+- **Approvals.** Awards, allocations, budgets and releases need an approval reference, date, actor and role. Grant Approver approves awards. Funding Approver approves allocations, budgets and releases. Unverified legacy awards are excluded. Approved closed grants stay in totals. A writable state alone is not evidence. CSV roles are declarations, not authorization; a future extractor must check immutable evidence under normal Odoo access.
 
-These choices supersede conflicting NGO-04 recommendations for this limited contract. They
-do not change the older specification or unmerged addons' behavior.
+These choices override conflicting NGO-04 advice for this contract only. They do not change the older spec or unmerged addons.
 
-## 3. Authoritative sources and eligibility
+## 3. Sources
 
-| Measure | Source and stable relationship | Eligibility/company/currency/cutoff |
+| Measure | Source | Conditions |
 |---|---|---|
-| Approved award | Implemented ngo.grant.amount, currency_id, company_id, approved_on/by | Verified approval; Active or Closed; explicit company; no legacy provenance inference |
-| Approved allocation | Implemented ngo.project.grant.allocation.amount and decision event | Current Approved; grant/project pair, common company currency, approval evidence and eligibility window |
-| Approved budget | Future category budget on allocation, not project ngo_budget_amount | Approved amount and auditable Funding Approver evidence; category ID and allocation/project link; unmerged state field alone insufficient |
-| Open commitment | Future projection of approved purchase.order.line and approved release/closure decisions | Confirmed Purchase or cancelled-with-closure; explicit budget line; eligible cost basis; posted-only bill attributions |
-| Actual | account.move.line with move_id.state=posted, move type in_invoice/in_refund or linked reversal | Approved expense account, explicit single budget attribution, signed credit/reversal, accounting date <= extraction; source company/currency match |
-| Paid | Explicit cash attribution supported by account.partial.reconcile and its cash/payment journal source | Posted cash settlement of original posted bill; no noncash offsets; separate unique source attribution; refund source retained |
-| Received | Explicit grant/donor attribution of account.payment and its posted cash evidence | Inbound donor cash/refund; grant-level only; never repeat per project/category |
-| Available | Approved budget minus eligible Actual minus open commitments | Same company/currency and current extraction cutoff for all terms |
+| Award | `ngo.grant` amount, currency, company, approval | Verified approval; Active or Closed |
+| Allocation | `ngo.project.grant.allocation` amount and decision event | Currently Approved; grant and project pair; approval evidence; eligibility window |
+| Budget | Future category budget on the allocation (not project `ngo_budget_amount`) | Approved amount; Funding Approver evidence; category and allocation link |
+| Open commitment | Future projection of approved `purchase.order.line` plus approved releases and closures | Confirmed or cancelled with closure; explicit budget line; eligible cost basis; posted-only attributions |
+| Actual | `account.move.line`, move posted, type `in_invoice` or `in_refund` or a linked reversal | Approved expense account; one explicit budget; accounting date on or before extraction; matching company and currency |
+| Paid | Cash attribution backed by `account.partial.reconcile` and a cash or payment journal | Posted cash for an original posted bill; no non-cash offsets; unique source |
+| Received | Grant or donor attribution of `account.payment` | Inbound donor cash or refund; grant level only, never repeated per project or category |
+| Available | Approved budget minus Actual minus open commitments | Same company, currency and cutoff |
 
-Pinned native source inspected during the audit: Odoo 20.0-20261015, revision
-49529f034a60e4e9838e08e0a5616e5f2f38c601. Account/Purchase source is shipped but not installed
-by this branch's baseline addons. No NGO accounting attribution exists yet. Native move states
-are draft/posted/cancel; purchase states draft/sent/to approve/purchase/cancel. Payment status
-alone is not proof of cash or grant attribution.
+Native source checked: Odoo 20.0-20261015, revision 49529f034a60e4e9838e08e0a5616e5f2f38c601. Account and Purchase source is shipped but not installed by this branch. No NGO accounting attribution exists yet. Move states are draft, posted, cancel. Purchase states are draft, sent, to approve, purchase, cancel. Payment status alone does not prove cash or grant attribution.
 
-Grant/project/category IDs, not mutable labels, identify dimensions. Category identity must
-remain company-scoped and archived categories remain reportable. No category ledger is added
-here. Future model ownership must be reconciled: NGO-12 proposes NGO Grants, while unmerged
-category/budget code sits in NGO Projects; actual allocations belong to NGO Projects.
+Grant, project and category IDs identify dimensions, never labels. Category identity is company-scoped, and archived categories stay reportable. Model ownership needs reconciling: NGO-12 puts categories in NGO Grants, unmerged code puts them in NGO Projects, and allocations belong to NGO Projects.
 
-## 4. Equations and correction semantics
+## 4. Equations and corrections
 
-For commitment K, all values in company currency:
+For commitment K and budget line L, in company currency:
 
 ```text
 C = approved net PO cost + nonrecoverable tax
-B = eligible posted attributed bills - linked posted credits/reversals
-R = approved partial release amounts
-Open(K) = 0 if final closure exists, otherwise max(0, C - B - R)
+B = eligible posted bills - linked posted credits/reversals
+R = approved partial releases
+Open(K)       = 0 if final closure exists, else max(0, C - B - R)
 Overbilled(K) = max(0, B - C)
-Actual(L) = sum(eligible posted bill costs) - sum(linked posted credit/reversal costs)
-Available(L) = ApprovedBudget(L) - Actual(L) - sum(Open(K) linked to L)
-Paid(L) = attributed gross cash settlements of L's bills - linked cash refunds
-Received(G) = donor cash receipts attributed to G - linked donor cash refunds
+Actual(L)     = eligible posted bill costs - linked credit/reversal costs
+Available(L)  = ApprovedBudget(L) - Actual(L) - sum(Open(K) on L)
+Paid(L)       = gross cash settlements of L's bills - linked cash refunds
+Received(G)   = donor cash receipts for grant G - linked donor refunds
 ```
 
-Paid includes explicitly attributed cash for `eligible=no` bills too: cash actually moved even
-when the cost is excluded from Actual. Net settlements after linked refunds cannot exceed the
-original gross bill; repayments after refunds are supported. Cumulative partial releases cannot
-exceed approved C and cannot follow final closure. Later bills may still exceed C minus prior
-releases: report the actual cost rather than retroactively invalidating an earlier release.
+Rules:
 
-Grant totals sum each budget's Budget/Open/Actual/Paid/Available/Overbilled once. Award and
-Allocation are separate ceilings, not expenditure or income; Received appears once per grant.
-Allocation totals cannot exceed Award and approved budget totals cannot exceed their allocation.
-Duplicate source lines and split attribution of one source row are rejected in v1. Split funding
-needs a separately verified allocation ledger with source-level conservation before support.
+- Paid includes cash for `eligible=no` bills, because cash moved even though the cost is excluded from Actual.
+- Net settlements after refunds cannot exceed the original gross bill. Repayment after a refund is allowed.
+- Cumulative partial releases cannot exceed C or follow a final closure. Later bills may still exceed C minus releases; report the real cost and do not invalidate the earlier release.
+- Grant totals add each budget's Budget, Open, Actual, Paid, Available and Overbilled once. Award and Allocation are ceilings, not spending or income. Received appears once per grant. Allocation totals cannot exceed Award, and budget totals cannot exceed their allocation.
+- Duplicate source lines and split attribution of one row are rejected in v1. Split funding needs a verified allocation ledger first.
+- Credits and reversals reference an original posted bill, inherit its budget and commitment, and cannot credit more than its net, non-recoverable and recoverable components. A reversal reverses the whole bill and cannot follow earlier credits.
+- Draft or cancelled bills and corrections count as zero, not negative.
+- A cash refund links to its original cash event and cannot exceed it. Cash can exceed remaining Actual after a credit while the refund is unpaid; that is not new spending.
+- Costs and commitments must fall inside the allocation's inclusive eligibility window, which sits inside the grant's. Corrections and refunds may come after the window, but not before the original or after extraction. Future-dated facts are rejected, not dropped. Available has no period filter; it is cumulative.
+- Late or backdated corrections and past posting-state changes need archived snapshots or an effective-dated ledger in a future change.
 
-Credits and reversals reference an original posted bill, inherit its budget and commitment,
-and cannot cumulatively credit more than that bill's net/nonrecoverable/recoverable components.
-An explicit reversal reverses the entire bill and cannot coexist with prior posted credits.
-Draft/cancelled bills and corrections contribute zero, not a negative cost. Cash refunds link
-their original cash event and cannot cumulatively exceed it. Cash can exceed remaining Actual
-after a credit while the refund is still unpaid: this is not another expenditure.
-
-Bill costs and commitments must fall within the allocation's inclusive eligibility window;
-the allocation window is within its grant. Corrections/refunds may occur after that window,
-but not before the original or after extraction. Future-dated snapshot facts are rejected,
-not silently omitted. No period-start filter is applied to Available: it is cumulative capacity.
-Historical posting-state changes and late/backdated corrections require archived snapshots or
-an effective-dated ledger in a future change.
-
-Reporting consumers must require company/currency and extraction date. Optional grant,
-project and category selectors use stable relational IDs and select budget facts through
-their allocation. Recompute selected-budget totals; label them as selected-scope totals.
-Award/allocation ceilings and grant receipts remain explicitly whole-grant measures, never
-proportioned or repeated into category/project totals. An optional period activity view may
-filter accounting/cash dates inclusively, but must not relabel that activity as cumulative
-Available or imply historical commitments. The v1 validator validates the complete declared
-snapshot and its expectations; it has no filter or historical report command.
+Consumers must supply company, currency and extraction date. Optional grant, project and category selectors use stable IDs and pick budgets through their allocation. Recompute selected totals and label them as selected-scope. Award, allocation and grant receipts stay whole-grant measures and are never split or repeated per category. An optional period view may filter cash and accounting dates but must not call that cumulative Available or imply historical commitments. The v1 validator checks the whole declared snapshot and has no filter or history command.
 
 ## 5. Worksheet schema v1
 
-The CSV uses an exact header, one record per row, explicit decimal strings and ISO dates.
-Unknown/missing/duplicate columns, blank records, unused populated fields, invalid references,
-duplicate IDs/source keys, nonfinite amounts and excess decimal precision are errors. Amounts
-are nonnegative magnitudes; kind determines the credit/refund sign. Expected Actual/Available
-may be signed. Currency precision is declared company metadata, not an FX conversion setting.
-All declared monetary fields are already rounded source amounts; the validator never rounds
-an invalid value into acceptance. No binary float or arithmetic tolerance is used.
+The CSV has an exact header, one record per row, decimal strings and ISO dates. These are errors:
 
-Common fields: record_type, id, parent_id, reference_id, commitment_id, source_id, company,
-currency, places, as_of, extracted_on, mode, project, category, state, date, start, end,
-approval_ref, approval_actor, approval_role, approved_on, eligible, move_type, account_id,
-account_kind, eligibility_ref, tax_ref, amount,
-nonrecoverable_tax, recoverable_tax, expected_award, expected_allocation, expected_budget,
-expected_open, expected_actual, expected_paid, expected_received, expected_available,
-expected_overbilled.
+- unknown, missing or duplicate columns, and blank records;
+- populated fields a record type does not use;
+- invalid references, duplicate IDs or source keys;
+- non-finite amounts and excess decimal places.
 
-| record_type | Parent / reference | State and other fields |
-|---|---|---|
-| grant | None | active/closed; approval; grant eligibility start/end; amount; source ngo.grant |
-| allocation | Grant | approved; Funding Approver evidence; project; start/end; amount; source allocation |
-| budget | Allocation | approved; Funding Approver evidence; category; amount; source future budget line |
-| commitment | Budget | purchase/cancel; date; amount + tax breakdown; source purchase.order.line |
-| bill | Budget; optional commitment_id | draft/posted/cancel; date; eligible yes/no; amount + tax breakdown; source account.move.line |
-| credit / reversal | Budget; reference_id = original bill | draft/posted/cancel; date; same eligible classification; amount + tax breakdown; source account.move.line |
-| release | Commitment | approved; date; Funding Approver evidence; amount; source ngo.release |
-| closure | Commitment | released/cancelled; date; Funding Approver evidence; amount=0; source ngo.closure |
-| payment | Original posted bill | posted; date; amount; source cash.settlement (verified cash attribution unit) |
-| payment_refund | Original payment | posted; date; amount; source cash.refund |
-| receipt | Grant | posted; date; amount; source donor.receipt (verified grant cash attribution unit) |
-| receipt_refund | Original receipt | posted; date; amount; source donor.refund |
-| expected_budget | Budget | All six budget measures required: Budget/Open/Actual/Paid/Available/Overbilled; no source fields |
-| expected_grant | Grant | All nine expected measures required, including Award/Allocation/Received; no source fields |
+Amounts are non-negative; the record kind sets the sign. Only `expected_actual` and `expected_available` may be negative. Places are declared metadata, not FX. The validator never rounds and uses no floats or tolerance.
 
-Common metadata company/currency/places/as_of/extracted_on/mode=current is required on every
-row and must agree. IDs/source IDs are stable nonblank identifiers. Source IDs use model:id
-namespaces listed above (allocation namespace ngo.project.grant.allocation; budget ngo.budget.line).
-Source identifiers have a positive integer suffix; alternate split suffixes are rejected.
-Bill/credit/reversal rows require move_type, account_id, account_kind (expense/other), and
-eligibility_ref. An eligible cost must declare an approved expense account. Bills must be
-in_invoice; credits in_refund; an explicit linked reversal may be in_refund or entry, while
-unlinked manual entries remain unsupported. Corrections inherit the original account and
-eligibility evidence. A positive nonrecoverable_tax requires a nonblank tax_ref to its reviewed
-source breakdown; zero nonrecoverable_tax requires blank tax_ref. These references declare
-evidence, they cannot authenticate an approval or inspect tax/account setup.
+Columns, in order: `record_type`, `id`, `parent_id`, `reference_id`, `commitment_id`, `source_id`, `company`, `currency`, `places`, `as_of`, `extracted_on`, `mode`, `project`, `category`, `state`, `date`, `start`, `end`, `approval_ref`, `approval_actor`, `approval_role`, `approved_on`, `eligible`, `move_type`, `account_id`, `account_kind`, `eligibility_ref`, `tax_ref`, `amount`, `nonrecoverable_tax`, `recoverable_tax`, then `expected_award`, `expected_allocation`, `expected_budget`, `expected_open`, `expected_actual`, `expected_paid`, `expected_received`, `expected_available`, `expected_overbilled`.
 
-Approval date is required instead of `date` for approved ceilings; partial/final releases have
-both effective date and approval date. A parent approval cannot follow a child cost/approval.
-Receipt dates cannot precede grant approval. The actual approval actor identity/role/source
-authenticity must be verified by a future trusted extractor; arbitrary CSV text proves none.
+| record_type | Parent | State and notes | source_id namespace |
+|---|---|---|---|
+| grant | none | active or closed; approval; start, end; amount | `ngo.grant` |
+| allocation | grant | approved; Funding Approver; project; start, end | `ngo.project.grant.allocation` |
+| budget | allocation | approved; Funding Approver; category | `ngo.budget.line` |
+| commitment | budget | purchase or cancel; date; amount and tax | `purchase.order.line` |
+| bill | budget (optional `commitment_id`) | draft, posted or cancel; date; eligible yes or no; amount and tax | `account.move.line` |
+| credit, reversal | budget; `reference_id` is the original bill | same states and eligibility as bill | `account.move.line` |
+| release | commitment | approved; date; Funding Approver | `ngo.release` |
+| closure | commitment | released or cancelled; amount 0; Funding Approver | `ngo.closure` |
+| payment | original posted bill | posted; date; amount | `cash.settlement` |
+| payment_refund | original payment | posted | `cash.refund` |
+| receipt | grant | posted | `donor.receipt` |
+| receipt_refund | original receipt | posted | `donor.refund` |
+| expected_budget | budget | all six budget measures, no source | none |
+| expected_grant | grant | all nine measures, no source | none |
 
-Expected rows are an independent oracle: exactly one per budget and grant. Missing, extra,
-duplicated or incorrect expectations fail. No expectations are generated by the validator.
-The sample contains independent literal totals; tests also assert hand-calculated scenarios.
+Row rules:
 
-### Fictional sample reconciliation
+- Every row carries the same `company`, `currency`, `places`, `as_of` and `extracted_on`, and `mode` is `current`.
+- IDs and source IDs are stable, non-blank tokens. A source ID is `namespace:positive-integer`; other suffixes (such as split suffixes) are rejected.
+- Bills, credits and reversals need `move_type`, `account_id`, `account_kind` (expense or other) and `eligibility_ref`. An eligible cost needs an approved expense account.
+- Move types: bills `in_invoice`, credits `in_refund`, linked reversals `in_refund` or `entry`. Unlinked manual entries are unsupported.
+- Corrections must match the original's budget, eligibility, account and evidence.
+- Positive `nonrecoverable_tax` needs a `tax_ref`; zero needs it blank. References declare evidence but cannot prove approval or inspect tax setup.
+- Approved ceilings use `approved_on` instead of `date`. Releases and closures have both. A parent approval cannot come after a child's cost or approval, and receipts cannot precede grant approval. Actor, role and source authenticity need a future trusted extractor.
+- Expected rows are an independent oracle, exactly one per budget and grant. Missing, extra, duplicate or wrong rows fail. The validator never generates them. The sample uses literal totals and the tests add hand-calculated scenarios.
+
+### Sample worksheet (fictional)
 
 | Budget | Approved | Open | Actual | Paid | Available | Overbilled |
 |---|---:|---:|---:|---:|---:|---:|
-| B1: taxed partial billing, credit and partial release | 600 | 200 | 88 | 45 | 312 | 0 |
+| B1: taxed partial billing, credit, partial release | 600 | 200 | 88 | 45 | 312 | 0 |
 | B2: overbilling and partial credit | 200 | 0 | 240 | 0 | -40 | 40 |
-| B3: final release then credit, direct bill/reversal, excluded cost cash | 300 | 0 | 40 | 40 | 260 | 0 |
-| B4: zero budget, cancelled PO with retained posted bill | 0 | 0 | 10 | 3 | -10 | 0 |
+| B3: final release then credit, direct bill and reversal, cash for excluded cost | 300 | 0 | 40 | 40 | 260 | 0 |
+| B4: zero budget, cancelled PO with a retained posted bill | 0 | 0 | 10 | 3 | -10 | 0 |
 
-G1: Award 2,000; Allocation 1,500; Budget 1,100; Open 200; Actual 368; Paid 85;
-Received 650 (700 less 50 refund); Available 532; Overbilled 40.
-G2 is an approved closed grant: Award 500; Allocation 400; Budget 0; Open 0; Actual 10;
-Paid 3; Received 100; Available -10; Overbilled 0. These are separate grant expectations,
-not a combined income/award/receipt total. Tax and cash assumptions are explicit in each source row.
+- **G1:** Award 2,000; Allocation 1,500; Budget 1,100; Open 200; Actual 368; Paid 85; Received 650 (700 less a 50 refund); Available 532; Overbilled 40.
+- **G2** (approved, closed): Award 500; Allocation 400; Budget 0; Open 0; Actual 10; Paid 3; Received 100; Available -10; Overbilled 0.
 
-## 6. Security and operational limitations
+G1 and G2 are separate expectations, not a combined total. Tax and cash assumptions appear in each source row.
 
-The validator reads a local file only; no ORM, SQL, sudo, write, network, export or account reset.
-Company/reference/currency checks prevent inconsistent worksheet relationships, not access
-to files a caller already possesses. No PII is needed in samples; CLI errors identify rows/rules
-without echoing arbitrary source text or amounts. Future report extraction must honor the
-requesting user's companies, source ACLs and parent access; fail on unavailable sources rather
-than produce misleading partial financial totals. No broadly readable sudo-derived fields.
+## 6. Security and limits
 
-Normal-role direct ORM bypass, source tax eligibility, immutable approval provenance, real cash
-matching and data completeness require future Odoo integration/security tests. This standalone
-change neither implements nor certifies them. Existing Grant Viewer/Manager/Approver and NGO
-Project Viewer/Funding Approver rights remain unchanged. No dashboard, XLSX, migration or new addon.
+- The validator reads one local file. It uses no ORM, SQL, `sudo()`, writes or network. Its checks keep relationships consistent but do not control access to files a caller already has.
+- Samples contain no personal data. Errors name rows and rules and never echo source text or amounts.
+- A future extractor must respect the user's companies, source ACLs and parent access, fail when a source is unavailable instead of showing partial totals, and expose no broadly readable `sudo()` fields.
+- Not covered here, and needing future Odoo tests: direct ORM bypass by normal roles, tax eligibility, immutable approval evidence, real cash matching and data completeness.
+- Existing Grant Viewer, Manager and Approver and NGO Project Viewer and Funding Approver rights are unchanged. There is no dashboard, XLSX export, migration or new addon.
 
-## 7. Verification and use
+## 7. Verification
 
 ```bash
-python3 scripts/verify_ngo16_reconciliation.py docs/examples/ngo-16-reconciliation.csv
+python3 scripts/ci/verify_ngo16_reconciliation.py docs/examples/ngo-16-reconciliation.csv
 python3 -m unittest discover -s scripts/tests -p 'test_ngo16_reconciliation.py' -v
 make reconciliation-check
 ```
 
-CLI returns 0 only when the schema, all source relationships and every expected measure match;
-invalid input or file access returns 1 with a concise diagnostic. CI and `make quality` run the
-sample and regression suite. Actual results and limitations belong in the implementation task
-record, not inferred from this contract.
+The command exits 0 only when the schema, every source relationship and every expected measure match. Invalid input or an unreadable file exits 1 with a short message. CI and `make quality` run the sample and the tests.
