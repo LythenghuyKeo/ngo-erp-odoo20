@@ -359,3 +359,15 @@ Existing draft funding blockers also cover submitted requests. Submission reserv
 and consumes no funds; category budgets and project activation are not prerequisites.
 Final approval and submitted return/cancellation remain deferred. See
 [treatment and verification](tasks/2026-11-22-ngo-18-expense-submission.md).
+
+## NGO-19 donor funding tracking boundary
+
+`ngo_projects` owns donor funding tracking because grant company identity lives there.
+`ngo.funding.schedule` records planned installments and `ngo.funding.receipt` records
+actual receipts; the two are distinct so expected funding is never mistaken for cash.
+Grant Managers record and reverse; grant viewers read company-scoped totals. Receipts
+are immutable, idempotent on a case-folded bank/external reference (safe retries), and
+corrected only by linked reversals. Recording needs a non-draft grant and raises no
+spending authority — schedules and receipts stay decoupled from the allocation/budget
+capacity protocol. See [design](design/ngo-19-donor-funding-receipts.md) and
+[treatment and verification](tasks/2026-11-23-ngo-19-donor-funding-receipts.md).

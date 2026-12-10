@@ -1,0 +1,204 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<odoo>
+    <!-- Reason wizards (declared first: the schedule/receipt forms bind these actions) -->
+    <record id="view_ngo_funding_receipt_reverse_wizard_form" model="ir.ui.view">
+        <field name="name">ngo.funding.receipt.reverse.wizard.form</field>
+        <field name="model">ngo.funding.receipt.reverse.wizard</field>
+        <field name="arch" type="xml">
+            <form string="Reverse Funding Receipt">
+                <group>
+                    <field name="receipt_id" readonly="1"/>
+                    <field name="reason" placeholder="Why is this receipt being reversed?"/>
+                </group>
+                <footer>
+                    <button name="action_confirm" string="Reverse" type="object"
+                            class="btn-primary"/>
+                    <button string="Discard" class="btn-secondary" special="cancel"/>
+                </footer>
+            </form>
+        </field>
+    </record>
+
+    <record id="action_ngo_funding_receipt_reverse_wizard" model="ir.actions.act_window">
+        <field name="name">Reverse Funding Receipt</field>
+        <field name="res_model">ngo.funding.receipt.reverse.wizard</field>
+        <field name="view_mode">form</field>
+        <field name="target">new</field>
+        <field name="binding_model_id" ref="model_ngo_funding_receipt"/>
+        <field name="binding_view_types">form</field>
+    </record>
+
+    <record id="view_ngo_funding_schedule_cancel_wizard_form" model="ir.ui.view">
+        <field name="name">ngo.funding.schedule.cancel.wizard.form</field>
+        <field name="model">ngo.funding.schedule.cancel.wizard</field>
+        <field name="arch" type="xml">
+            <form string="Cancel Funding Installment">
+                <group>
+                    <field name="schedule_id" readonly="1"/>
+                    <field name="reason" placeholder="Why is this installment being cancelled?"/>
+                </group>
+                <footer>
+                    <button name="action_confirm" string="Cancel Installment" type="object"
+                            class="btn-primary"/>
+                    <button string="Discard" class="btn-secondary" special="cancel"/>
+                </footer>
+            </form>
+        </field>
+    </record>
+
+    <record id="action_ngo_funding_schedule_cancel_wizard" model="ir.actions.act_window">
+        <field name="name">Cancel Funding Installment</field>
+        <field name="res_model">ngo.funding.schedule.cancel.wizard</field>
+        <field name="view_mode">form</field>
+        <field name="target">new</field>
+    </record>
+
+    <!-- Funding schedule (planned installments) -->
+    <record id="view_ngo_funding_schedule_list" model="ir.ui.view">
+        <field name="name">ngo.funding.schedule.list</field>
+        <field name="model">ngo.funding.schedule</field>
+        <field name="arch" type="xml">
+            <list string="Funding Schedule">
+                <field name="grant_id"/>
+                <field name="label" optional="show"/>
+                <field name="due_date"/>
+                <field name="amount"/>
+                <field name="currency_id" column_invisible="True"/>
+                <field name="received_total" optional="show"/>
+                <field name="state"/>
+            </list>
+        </field>
+    </record>
+
+    <record id="view_ngo_funding_schedule_form" model="ir.ui.view">
+        <field name="name">ngo.funding.schedule.form</field>
+        <field name="model">ngo.funding.schedule</field>
+        <field name="arch" type="xml">
+            <form string="Funding Schedule">
+                <header>
+                    <button name="%(action_ngo_funding_schedule_cancel_wizard)d" string="Cancel"
+                            type="action" invisible="state != 'planned'"
+                            groups="ngo_grants.group_grant_manager"/>
+                    <field name="state" widget="statusbar" statusbar_visible="planned,cancelled"/>
+                </header>
+                <sheet>
+                    <group>
+                        <field name="grant_id" readonly="id" options="{'no_create': True}"/>
+                        <field name="label" readonly="state != 'planned'"/>
+                        <field name="amount" readonly="state != 'planned'"/>
+                        <field name="currency_id" column_invisible="True"/>
+                        <field name="due_date" readonly="state != 'planned'"/>
+                        <field name="received_total" readonly="1"/>
+                        <field name="cancel_reason" readonly="1" invisible="state != 'cancelled'"/>
+                    </group>
+                </sheet>
+            </form>
+        </field>
+    </record>
+
+    <record id="action_ngo_funding_schedule" model="ir.actions.act_window">
+        <field name="name">Funding Schedule</field>
+        <field name="res_model">ngo.funding.schedule</field>
+        <field name="view_mode">list,form</field>
+    </record>
+
+    <!-- Funding receipts (actual cash received) -->
+    <record id="view_ngo_funding_receipt_list" model="ir.ui.view">
+        <field name="name">ngo.funding.receipt.list</field>
+        <field name="model">ngo.funding.receipt</field>
+        <field name="arch" type="xml">
+            <list string="Funding Receipts">
+                <field name="grant_id"/>
+                <field name="receipt_date"/>
+                <field name="amount"/>
+                <field name="currency_id" column_invisible="True"/>
+                <field name="external_reference" optional="show"/>
+                <field name="schedule_id" optional="hide"/>
+                <field name="state"/>
+            </list>
+        </field>
+    </record>
+
+    <record id="view_ngo_funding_receipt_form" model="ir.ui.view">
+        <field name="name">ngo.funding.receipt.form</field>
+        <field name="model">ngo.funding.receipt</field>
+        <field name="arch" type="xml">
+            <form string="Funding Receipt">
+                <header>
+                    <button name="%(action_ngo_funding_receipt_reverse_wizard)d" string="Reverse"
+                            type="action" invisible="state != 'received' or is_reversal"
+                            groups="ngo_grants.group_grant_manager"/>
+                    <field name="state" widget="statusbar" statusbar_visible="received,reversed"/>
+                </header>
+                <sheet>
+                    <group>
+                        <field name="grant_id" readonly="id" options="{'no_create': True}"/>
+                        <field name="schedule_id" readonly="id"/>
+                        <field name="amount" readonly="id"/>
+                        <field name="currency_id" column_invisible="True"/>
+                        <field name="receipt_date" readonly="id"/>
+                        <field name="external_reference" readonly="id"/>
+                        <field name="is_reversal" invisible="1"/>
+                        <field name="reversal_of_id" readonly="1" invisible="not is_reversal"/>
+                        <field name="reason" readonly="1" invisible="state != 'reversed'"/>
+                    </group>
+                </sheet>
+            </form>
+        </field>
+    </record>
+
+    <record id="action_ngo_funding_receipt" model="ir.actions.act_window">
+        <field name="name">Funding Receipts</field>
+        <field name="res_model">ngo.funding.receipt</field>
+        <field name="view_mode">list,form</field>
+    </record>
+
+    <!-- Grant form: donor funding overview -->
+    <record id="view_ngo_grant_form_funding" model="ir.ui.view">
+        <field name="name">ngo.grant.form.funding</field>
+        <field name="model">ngo.grant</field>
+        <field name="inherit_id" ref="ngo_grants.view_ngo_grant_form"/>
+        <field name="arch" type="xml">
+            <xpath expr="//sheet" position="inside">
+                <group string="Donor Funding" groups="ngo_grants.group_grant_viewer">
+                    <field name="funding_expected_total" readonly="1"/>
+                    <field name="funding_received_total" readonly="1"/>
+                    <field name="funding_outstanding" readonly="1"/>
+                </group>
+                <notebook groups="ngo_grants.group_grant_viewer">
+                    <page string="Funding Schedule" name="funding_schedule">
+                        <field name="schedule_ids" readonly="1">
+                            <list create="false" edit="false" delete="false">
+                                <field name="label"/>
+                                <field name="due_date"/>
+                                <field name="amount"/>
+                                <field name="currency_id" column_invisible="True"/>
+                                <field name="received_total"/>
+                                <field name="state"/>
+                            </list>
+                        </field>
+                    </page>
+                    <page string="Funding Receipts" name="funding_receipts">
+                        <field name="receipt_ids" readonly="1">
+                            <list create="false" edit="false" delete="false">
+                                <field name="receipt_date"/>
+                                <field name="amount"/>
+                                <field name="currency_id" column_invisible="True"/>
+                                <field name="external_reference"/>
+                                <field name="state"/>
+                            </list>
+                        </field>
+                    </page>
+                </notebook>
+            </xpath>
+        </field>
+    </record>
+
+    <!-- Menus -->
+    <menuitem id="menu_ngo_funding_receipts" name="Funding Receipts"
+              parent="ngo_grants.menu_ngo_root" action="action_ngo_funding_receipt"
+              sequence="30" groups="ngo_grants.group_grant_viewer"/>
+    <menuitem id="menu_ngo_funding_schedule" name="Funding Schedule"
+              parent="ngo_grants.menu_ngo_root" action="action_ngo_funding_schedule"
+              sequence="31" groups="ngo_grants.group_grant_viewer"/>
+</odoo>
