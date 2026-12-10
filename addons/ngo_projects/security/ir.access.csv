@@ -20,3 +20,7 @@ ngo_allocation_approver,NGO allocation decision authority,ngo.project.grant.allo
 ngo_event_company_boundary,Funding event company boundary,ngo.project.grant.event,,crud,"[('company_id', 'in', company_ids)]"
 ngo_event_allocation_boundary,Funding event parent read boundary,ngo.project.grant.event,,crud,"[('allocation_id', 'access', 'read')]"
 ngo_event_viewer,Funding decision history viewer,ngo.project.grant.event,ngo_projects.group_ngo_project_viewer,r,
+ngo_budget_category_viewer,Budget category viewer,ngo.budget.category,ngo_grants.group_grant_viewer,r,
+ngo_budget_category_manager,Budget category manager,ngo.budget.category,ngo_grants.group_grant_manager,cru,
+ngo_budget_line_viewer,Budget line viewer,ngo.budget.line,ngo_grants.group_grant_viewer,r,
+ngo_budget_line_manager,Budget line manager,ngo.budget.line,ngo_grants.group_grant_manager,cru,

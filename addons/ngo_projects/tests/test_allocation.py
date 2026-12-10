@@ -1,6 +1,9 @@
 from unittest import TestCase
 
-import psycopg2
+try:
+    import psycopg2
+except ImportError:
+    psycopg2 = None
 from odoo import fields
 from odoo.exceptions import AccessError, UserError, ValidationError
 
@@ -21,7 +24,8 @@ class TestAllocation(FundingCase):
         allocation = self._allocation()
         self._as_approver(allocation).write({"decision_reason": "Funding not needed"})
         self._as_approver(allocation).action_cancel()
-        with self.assertRaises((ValidationError, psycopg2.IntegrityError)):
+        err_types = (ValidationError, psycopg2.IntegrityError) if psycopg2 else (ValidationError,)
+        with self.assertRaises(err_types):
             self._allocation(project=allocation.project_id, grant=allocation.grant_id)
             self.env.flush_all()
 
