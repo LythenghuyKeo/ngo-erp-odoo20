@@ -303,6 +303,13 @@ Cross-review PRs across streams. Architecture and CI must not become one develop
 
 ## References
 
+The [NGO-16 financial reporting contract](design/ngo-16-financial-reporting-contract.md)
+and standalone reconciliation checks define current-state, same-company-currency financial
+semantics. They validate fictional source-linked worksheet data, not live accounting
+extraction or Odoo authorization. No new addon, database model or report is introduced;
+accounting attribution, budget approval evidence and trusted cash matching remain future
+integration dependencies.
+
 - Odoo 20 [developer documentation](https://www.odoo.com/documentation/20.0/developer.html), [ORM](https://www.odoo.com/documentation/20.0/developer/reference/backend/orm.html), [testing](https://www.odoo.com/documentation/20.0/developer/reference/backend/testing.html), [module manifests](https://www.odoo.com/documentation/20.0/developer/reference/backend/module.html).
 - Official [Odoo Docker image](https://hub.docker.com/_/odoo) and [image source](https://github.com/odoo/docker).
 - Docker [Compose startup ordering and health checks](https://docs.docker.com/compose/how-tos/startup-order/).

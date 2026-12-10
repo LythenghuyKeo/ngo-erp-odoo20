@@ -28,6 +28,9 @@ override it.
 - [ADR-0003](adr/0003-project-grant-allocation.md) — project reuse and explicit allocation decision.
 - [NGO-07 data contract](design/ngo-07-grant-project-contract.md) — current relationship, identifier, company, retention and approval contract; awaiting final team sign-off.
 - [NGO-04 finance requirements](design/ngo-04-grant-budget-reporting.md) — downstream budgets and reporting; no allocation ORM implementation yet.
+- [NGO-16 financial reporting contract](design/ngo-16-financial-reporting-contract.md) — requester-approved current-state policies, authoritative source mappings, worksheet schema and operational dependency limits.
+- [NGO-16 reconciliation worksheet](examples/ngo-16-reconciliation.csv) — fictional source records and independent expected totals; validate with `make reconciliation-check`.
+- [NGO-16 implementation record](tasks/2026-11-21-ngo-16-contract.md) — executed verification and remaining integration work.
 
 ## Daily development log
 
