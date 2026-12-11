@@ -1,4 +1,7 @@
+from math import isfinite
+
 from odoo import api, fields, models
+from odoo.addons.ngo_projects.models.access import check_funding_approver
 from odoo.exceptions import UserError, ValidationError
 
 
@@ -45,6 +48,8 @@ class NgoFundingCommitment(models.Model):
         related="budget_line_id.currency_id",
         store=True,
     )
+
+    release_ids = fields.One2many("ngo.funding.release", "commitment_id", readonly=True)
 
     committed_amount = fields.Monetary(
         currency_field="currency_id",
@@ -137,3 +142,58 @@ class NgoFundingCommitment(models.Model):
             )
 
         return super().write(vals)
+
+    def action_release(self, amount, reason):
+        return self._record_release(amount, reason, final=False)
+
+    def action_close(self, reason):
+        return self._record_release(0.0, reason, final=True)
+
+    def _record_release(self, amount, reason, *, final):
+        check_funding_approver(self.env)
+        self.ensure_one()
+        self.check_access("read")
+        self.allocation_id._lock()
+        self.invalidate_recordset()
+        if self.state != "open" or any(self.release_ids.mapped("is_final")):
+            raise UserError(self.env._("Only open commitments can be released."))
+        if not isinstance(reason, str) or not reason.strip():
+            raise ValidationError(self.env._("A release reason is required."))
+        if not isinstance(amount, (int, float)) or isinstance(amount, bool) or not isfinite(amount):
+            raise ValidationError(self.env._("A finite release amount is required."))
+        currency = self.currency_id
+        released = sum(self.release_ids.mapped("amount"))
+        rounded = currency.round(amount)
+        if not final and (
+            currency.compare_amounts(rounded, 0) <= 0
+            or currency.compare_amounts(released + rounded, self.committed_amount) > 0
+            or currency.compare_amounts(
+                released + rounded + self.billed_amount, self.committed_amount
+            )
+            > 0
+        ):
+            raise ValidationError(self.env._("Release amount exceeds the releasable balance."))
+        # A Funding Approver with read access authorized these server-owned fields.
+        self.env["ngo.funding.release"].sudo().create(
+            {
+                "commitment_id": self.id,
+                "amount": rounded,
+                "is_final": final,
+                "reason": reason.strip(),
+                "approved_by": self.env.uid,
+                "approved_on": fields.Datetime.now(),
+            }
+        )
+        self.sudo()._apply_release_balance(released + rounded, final)
+        return True
+
+    def _apply_release_balance(self, released, final):
+        self.write(
+            {
+                "released_amount": released,
+                "open_amount": 0.0
+                if final
+                else max(0.0, self.committed_amount - self.billed_amount - released),
+                "state": "closed" if final else self.state,
+            }
+        )

@@ -29,3 +29,11 @@ Release and bill attribution are separate slices. For NGO-21, all recorded
 tax counts as non-recoverable. Attribution still requires source evidence
 linking the recorded tax amount to the bill line and an explicit
 credit-to-original mapping. The calculation does not reserve funds.
+
+### Commitment releases
+
+Funding Approvers record a positive partial release or a zero-value final
+closure, with a reason and the actor and time. Decisions share the allocation
+lock. A final closure remains effective after later accounting changes.
+Release records are append-only. Existing commitment ACLs are narrowed in
+place during upgrade. Roll back with the matching database and filestore backup.
