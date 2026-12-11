@@ -140,6 +140,8 @@ class NgoProjectGrantAllocation(models.Model):
         self._lock()
         result = super().write(vals)
         self._validate_integrity()
+        if "amount" in vals:
+            self.env["ngo.budget.line"]._check_allocation_ceiling(self)
         return result
 
     def _lock(self):

@@ -24,3 +24,6 @@ ngo_budget_category_viewer,Budget category viewer,ngo.budget.category,ngo_grants
 ngo_budget_category_manager,Budget category manager,ngo.budget.category,ngo_grants.group_grant_manager,cru,
 ngo_budget_line_viewer,Budget line viewer,ngo.budget.line,ngo_grants.group_grant_viewer,r,
 ngo_budget_line_manager,Budget line manager,ngo.budget.line,ngo_grants.group_grant_manager,cru,
+ngo_budget_line_company_boundary,Budget line company boundary,ngo.budget.line,,crud,"[('company_id', 'in', company_ids)]"
+ngo_budget_line_parent_boundary,Budget line allocation read boundary,ngo.budget.line,,crud,"[('allocation_id', 'access', 'read')]"
+ngo_budget_line_approver,Budget line approval authority,ngo.budget.line,ngo_projects.group_funding_approver,ru,
