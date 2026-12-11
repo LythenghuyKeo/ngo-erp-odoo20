@@ -1,6 +1,7 @@
 from math import isfinite
 
 from odoo import api, fields, models
+from odoo.addons.ngo_projects.domain.availability import open_commitment
 from odoo.addons.ngo_projects.models.access import check_funding_approver
 from odoo.exceptions import UserError, ValidationError
 
@@ -102,14 +103,18 @@ class NgoFundingCommitment(models.Model):
     def _check_funding_company(self):
         """A commitment must use funding from its purchase company's ledger."""
         for commitment in self:
-            purchase_company = commitment.purchase_line_id.order_id.company_id
+            purchase_order = commitment.purchase_line_id.order_id
             funding_company = commitment.budget_line_id.company_id
 
-            if purchase_company != funding_company:
+            if purchase_order.company_id != funding_company:
                 raise ValidationError(
                     self.env._(
                         "The purchase order and NGO budget line must belong to the same company."
                     )
+                )
+            if purchase_order.currency_id != commitment.budget_line_id.currency_id:
+                raise ValidationError(
+                    self.env._("The purchase order must use the approved budget currency.")
                 )
 
     @api.constrains(
@@ -165,7 +170,7 @@ class NgoFundingCommitment(models.Model):
             commitment.committed_amount = cost
             commitment.billed_amount = billed
             commitment.released_amount = released
-            commitment.open_amount = 0.0 if closed else max(0.0, cost - billed - released)
+            commitment.open_amount = open_commitment(cost, billed, released, closed)
             commitment.overbilled_amount = max(0.0, billed - cost)
 
     def write(self, vals):
