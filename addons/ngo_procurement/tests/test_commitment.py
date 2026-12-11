@@ -218,7 +218,7 @@ class TestFundingCommitment(ProcurementCase):
             commitment.write({"expense_request_id": False})
 
     def test_internal_user_cannot_mutate_commitments(self):
-        """Ordinary internal users may read but not mutate commitments."""
+        """Ordinary internal users have no commitment access."""
         from odoo.tests.common import new_test_user
 
         employee = new_test_user(
@@ -229,11 +229,7 @@ class TestFundingCommitment(ProcurementCase):
 
         Commitment = self.env["ngo.funding.commitment"].with_user(employee)
 
-        self.assertTrue(
-            Commitment.has_access("read"),
-            "Internal users should have read access",
-        )
-        for operation in ("create", "write", "unlink"):
+        for operation in ("read", "create", "write", "unlink"):
             self.assertFalse(
                 Commitment.has_access(operation),
                 f"Internal users must not have {operation} access",
@@ -296,7 +292,7 @@ class TestFundingCommitment(ProcurementCase):
         employee = new_test_user(
             self.env,
             login="ngo_procurement_company_reader",
-            groups="base.group_user",
+            groups="ngo_projects.group_ngo_project_viewer",
             company_id=company_a.id,
             company_ids=[(6, 0, [company_a.id])],
         )
