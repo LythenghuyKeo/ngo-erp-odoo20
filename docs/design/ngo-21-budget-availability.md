@@ -51,3 +51,12 @@ currency. A cancellation or retained final release makes open exposure zero.
 The upgrade adds a new attribution table and recomputes commitment projections
 from the linked purchase, bill and release records. Review any manually entered
 legacy projection balances before upgrading outside a disposable database.
+
+### Read-only service
+
+NGO Project Viewers call `ngo.budget.availability.get_availability` for
+their active company. Optional grant, project and budget line ID lists
+intersect the result. Every budget is selected under the caller's rights.
+Procurement groups open commitments and posted actual amounts for those
+selected budget IDs only. Line and available totals can be negative.
+The service groups totals by currency and writes no records.

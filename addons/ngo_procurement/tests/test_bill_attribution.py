@@ -61,6 +61,10 @@ class TestBillAttribution(AccountTestInvoicingCommon, ProcurementCase):
         model.with_user(approver).action_attribute(line.id, budget.id)
         attribution = model.search([("move_line_id", "=", line.id)])
         self.assertEqual(attribution.amount, 0)
+        service = self.env["ngo.budget.availability"].with_user(viewer)
+        self.assertEqual(
+            service.get_availability(line_ids=[budget.id])["lines"][budget.id]["actual"], 0
+        )
 
         bill.action_post()
 
@@ -87,3 +91,10 @@ class TestBillAttribution(AccountTestInvoicingCommon, ProcurementCase):
         )
         credit_attribution = model.search([("move_line_id", "=", credit.invoice_line_ids.id)])
         self.assertEqual(credit_attribution.amount, -credit.invoice_line_ids.price_total)
+        record_count = model.search_count([])
+        modified = budget.write_date
+        values = service.get_availability(line_ids=[budget.id])["lines"][budget.id]
+        self.assertEqual(values["actual"], attribution.amount + credit_attribution.amount)
+        self.assertEqual(values["available"], budget.amount - values["actual"])
+        self.assertEqual(model.search_count([]), record_count)
+        self.assertEqual(budget.write_date, modified)
