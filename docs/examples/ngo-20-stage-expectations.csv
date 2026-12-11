@@ -1,0 +1,17 @@
+stage,after_id,budget_id,event,open,actual,paid,received,available,overbilled
+0,L1,L1,Approved budget only,0,0,0,0,1000,0
+1,PO1,L1,Taxed PO confirmed,400,0,0,0,600,0
+2,BILL1,L1,Partial posted bill converts the obligation,230,170,0,0,600,0
+3,CANCEL1,L1,Draft and cancelled bills have no effect,230,170,0,0,600,0
+4,PAY1,L1,Full cash payment of the gross bill,230,170,200,0,600,0
+5,CREDIT1,L1,Credit before release restores the obligation,260,140,200,0,600,0
+6,RELEASE1,L1,Partial release frees budget,200,140,200,0,660,0
+7,BILL2,L1,Second partial bill,100,240,200,0,660,0
+8,PAYREF1,L1,Cash refund lowers Paid only,100,240,180,0,660,0
+9,RECEIPT1,L1,Donor receipt does not change Available,100,240,180,700,660,0
+10,DONORREF1,L1,Donor refund lowers Received only,100,240,180,650,660,0
+11,CLOSE1,L1,Final release closes the remainder,0,240,180,650,760,0
+12,CREDIT2,L1,Credit after closure does not reopen,0,200,180,650,800,0
+13,PO2,L1,Second PO confirmed,100,200,180,650,700,0
+14,BILL3,L1,Overbilling keeps full Actual,0,330,180,650,670,30
+15,CLOSE3,L1,Cancelled PO keeps its posted bill,0,350,180,650,650,30

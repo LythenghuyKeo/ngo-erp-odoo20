@@ -76,8 +76,10 @@ validate: ## Validate addon metadata and compile Python sources
 docs-check: ## Fail on broken Markdown links
 	$(PYTHON) scripts/check_docs.py
 
-reconciliation-check: ## Validate NGO-16 sample and run standalone financial regressions
+reconciliation-check: ## Validate NGO-16 sample and NGO-20 timeline and run standalone financial regressions
 	$(PYTHON) scripts/ci/verify_ngo16_reconciliation.py
+	$(PYTHON) scripts/ci/verify_ngo20_event_timeline.py
 	$(PYTHON) -m unittest discover -s scripts/tests -p 'test_ngo16_reconciliation.py' -v
+	$(PYTHON) -m unittest discover -s scripts/tests -p 'test_ngo20_event_timeline.py' -v
 
 quality: lint format-check validate reconciliation-check docs-check ## Run local lint, formatting, repository, reconciliation, and docs checks
