@@ -51,25 +51,34 @@ class NgoFundingCommitment(models.Model):
 
     release_ids = fields.One2many("ngo.funding.release", "commitment_id", readonly=True)
 
+    attribution_ids = fields.One2many(
+        "ngo.funding.bill.attribution", "commitment_id", readonly=True
+    )
+
     committed_amount = fields.Monetary(
         currency_field="currency_id",
-        readonly=True,
+        compute="_compute_amounts",
+        store=True,
     )
     billed_amount = fields.Monetary(
         currency_field="currency_id",
-        readonly=True,
+        compute="_compute_amounts",
+        store=True,
     )
     released_amount = fields.Monetary(
         currency_field="currency_id",
-        readonly=True,
+        compute="_compute_amounts",
+        store=True,
     )
     open_amount = fields.Monetary(
         currency_field="currency_id",
-        readonly=True,
+        compute="_compute_amounts",
+        store=True,
     )
     overbilled_amount = fields.Monetary(
         currency_field="currency_id",
-        readonly=True,
+        compute="_compute_amounts",
+        store=True,
     )
 
     state = fields.Selection(
@@ -126,6 +135,39 @@ class NgoFundingCommitment(models.Model):
                     )
                 )
 
+    @api.depends(
+        "purchase_line_id.price_total",
+        "purchase_line_id.order_id.state",
+        "purchase_line_id.order_id.currency_id",
+        "currency_id",
+        "state",
+        "attribution_ids.amount",
+        "release_ids.amount",
+        "release_ids.is_final",
+    )
+    def _compute_amounts(self):
+        for commitment in self:
+            source = commitment.purchase_line_id
+            confirmed = source.order_id.state in ("purchase", "done", "cancel")
+            same_currency = source.order_id.currency_id == commitment.currency_id
+            cost = (
+                commitment.currency_id.round(source.price_total)
+                if confirmed and same_currency
+                else 0.0
+            )
+            billed = sum(commitment.attribution_ids.mapped("amount"))
+            released = sum(commitment.release_ids.mapped("amount"))
+            closed = (
+                commitment.state != "open"
+                or source.order_id.state == "cancel"
+                or any(commitment.release_ids.mapped("is_final"))
+            )
+            commitment.committed_amount = cost
+            commitment.billed_amount = billed
+            commitment.released_amount = released
+            commitment.open_amount = 0.0 if closed else max(0.0, cost - billed - released)
+            commitment.overbilled_amount = max(0.0, billed - cost)
+
     def write(self, vals):
         """Prevent reassignment of a commitment's source and funding."""
         immutable_fields = {
@@ -141,6 +183,16 @@ class NgoFundingCommitment(models.Model):
                 )
             )
 
+        if {
+            "committed_amount",
+            "billed_amount",
+            "released_amount",
+            "open_amount",
+            "overbilled_amount",
+        }.intersection(vals):
+            raise ValidationError(
+                self.env._("Commitment amounts are computed from recorded sources.")
+            )
         return super().write(vals)
 
     def action_release(self, amount, reason):
@@ -155,7 +207,11 @@ class NgoFundingCommitment(models.Model):
         self.check_access("read")
         self.allocation_id._lock()
         self.invalidate_recordset()
-        if self.state != "open" or any(self.release_ids.mapped("is_final")):
+        if (
+            self.state != "open"
+            or self.purchase_line_id.sudo().order_id.state not in ("purchase", "done")
+            or any(self.release_ids.mapped("is_final"))
+        ):
             raise UserError(self.env._("Only open commitments can be released."))
         if not isinstance(reason, str) or not reason.strip():
             raise ValidationError(self.env._("A release reason is required."))
@@ -184,16 +240,7 @@ class NgoFundingCommitment(models.Model):
                 "approved_on": fields.Datetime.now(),
             }
         )
-        self.sudo()._apply_release_balance(released + rounded, final)
+        if final:
+            # This state reflects the Funding Approver's retained closure.
+            self.sudo().write({"state": "closed"})
         return True
-
-    def _apply_release_balance(self, released, final):
-        self.write(
-            {
-                "released_amount": released,
-                "open_amount": 0.0
-                if final
-                else max(0.0, self.committed_amount - self.billed_amount - released),
-                "state": "closed" if final else self.state,
-            }
-        )
