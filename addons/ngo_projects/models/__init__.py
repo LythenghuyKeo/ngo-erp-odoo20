@@ -1,5 +1,6 @@
 from . import allocation as allocation
 from . import allocation_event as allocation_event
+from . import availability as availability
 from . import budget as budget
 from . import funding_policy as funding_policy
 from . import grant as grant

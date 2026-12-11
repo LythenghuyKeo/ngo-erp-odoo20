@@ -16,7 +16,7 @@ Limits to know:
 
 - Allocations are funding ceilings, not cash balances or spending authority.
 - NGO projects stay in Draft. Project activation is not built yet.
-- Expense approval, budget availability and currency conversion are still pending.
+- Budget availability is read-only. Expense approval and currency conversion are still pending.
 
 Details: [grant approval](docs/design/ngo-10-grant-approval.md),
 [project registry](docs/design/ngo-11-project-registry.md).

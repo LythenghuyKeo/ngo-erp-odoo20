@@ -516,3 +516,18 @@ class TestFundingCommitment(ProcurementCase):
             ),
             "Commitment creation is not enabled until funding policy is approved.",
         )
+
+    def test_commitment_when_purchase_currency_differs_rejects_attribution(self):
+        from odoo.exceptions import ValidationError
+
+        company = self.env.company
+        budget = self._funding_budget_line(company, code="FX-MISMATCH")
+        order, line = self._purchase_line(company)
+        currency = self.env.ref("base.EUR")
+        if currency == company.currency_id:
+            currency = self.env.ref("base.USD")
+        order.currency_id = currency
+        with self.assertRaises(ValidationError), self.env.cr.savepoint():
+            self.env["ngo.funding.commitment"].create(
+                {"purchase_line_id": line.id, "budget_line_id": budget.id}
+            )
