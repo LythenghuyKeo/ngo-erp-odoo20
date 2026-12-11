@@ -1,3 +1,7 @@
 id,name,model_id,group_id/id,operation,domain
 ngo_commitment_company_boundary,NGO commitment company boundary,ngo.funding.commitment,,crud,"[('company_id', 'in', company_ids)]"
-ngo_commitment_internal_reader,NGO commitment internal reader,ngo.funding.commitment,base.group_user,r,
+ngo_commitment_internal_reader,NGO commitment viewer,ngo.funding.commitment,ngo_projects.group_ngo_project_viewer,r,
+ngo_commitment_budget_boundary,NGO commitment budget read boundary,ngo.funding.commitment,,crud,"[('budget_line_id', 'access', 'read')]"
+ngo_release_company_boundary,NGO release company boundary,ngo.funding.release,,crud,"[('company_id', 'in', company_ids)]"
+ngo_release_commitment_boundary,NGO release commitment read boundary,ngo.funding.release,,crud,"[('commitment_id', 'access', 'read')]"
+ngo_release_viewer,NGO release viewer,ngo.funding.release,ngo_projects.group_ngo_project_viewer,r,
