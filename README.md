@@ -8,7 +8,7 @@ It is not a full ERP yet. See [docs/architecture.md](docs/architecture.md) for t
 | Addon | Purpose |
 |---|---|
 | `ngo_grants` | Donors and grants, with a Draft → Submitted → Active → Closed approval flow |
-| `ngo_projects` | NGO project registry and grant-to-project funding allocations |
+| `ngo_projects` | NGO project registry, grant-to-project funding allocations and [budget line approval](docs/design/ngo-21-budget-availability.md) |
 | `ngo_expenses` | Draft expense requests |
 | `ngo_procurement` | Procurement links to financial records |
 
@@ -16,7 +16,7 @@ Limits to know:
 
 - Allocations are funding ceilings, not cash balances or spending authority.
 - NGO projects stay in Draft. Project activation is not built yet.
-- Expense approval, category budgets, commitments and currency conversion are not built yet.
+- Expense approval, budget availability and currency conversion are still pending.
 
 Details: [grant approval](docs/design/ngo-10-grant-approval.md),
 [project registry](docs/design/ngo-11-project-registry.md).
