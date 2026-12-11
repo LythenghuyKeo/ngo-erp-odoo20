@@ -7,12 +7,12 @@ from .common import ProcurementCase
 class TestFundingRelease(ProcurementCase):
     def test_release_when_approver_records_it_retains_and_closes(self):
         budget = self._funding_budget_line(self.env.company, code="RELEASE")
-        _order, purchase_line = self._purchase_line()
+        order, purchase_line = self._purchase_line()
+        order.button_confirm()
         commitment = self.env["ngo.funding.commitment"].create(
             {
                 "purchase_line_id": purchase_line.id,
                 "budget_line_id": budget.id,
-                "committed_amount": 100,
             }
         )
         approver = new_test_user(
@@ -26,10 +26,10 @@ class TestFundingRelease(ProcurementCase):
 
         decision = commitment.with_user(approver)
         decision.action_release(20, "Reduced scope")
-        self.assertEqual(commitment.open_amount, 80)
+        self.assertEqual(commitment.open_amount, purchase_line.price_total - 20)
         self.assertEqual(commitment.release_ids.approved_by, approver)
         with self.assertRaises(ValidationError):
-            decision.action_release(81, "Above remaining")
+            decision.action_release(purchase_line.price_total - 19, "Above remaining")
         decision.action_close("Close remainder")
         self.assertEqual(commitment.open_amount, 0)
         self.assertEqual(commitment.released_amount, 20)

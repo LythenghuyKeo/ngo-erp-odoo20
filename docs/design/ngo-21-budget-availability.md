@@ -37,3 +37,17 @@ closure, with a reason and the actor and time. Decisions share the allocation
 lock. A final closure remains effective after later accounting changes.
 Release records are append-only. Existing commitment ACLs are narrowed in
 place during upgrade. Roll back with the matching database and filestore backup.
+
+### Vendor bill attribution
+
+A Funding Approver who can read the accounting and funding records links a
+vendor expense line to one approved budget line. A credit requires an
+explicit original attribution with the same vendor, funding and company.
+The source line's recorded tax-inclusive total is the NGO-21 basis. Draft
+and cancelled accounting lines contribute zero. Posted credits reduce
+actuals. Purchase commitments use the recorded PO line total in the same
+currency. A cancellation or retained final release makes open exposure zero.
+
+The upgrade adds a new attribution table and recomputes commitment projections
+from the linked purchase, bill and release records. Review any manually entered
+legacy projection balances before upgrading outside a disposable database.

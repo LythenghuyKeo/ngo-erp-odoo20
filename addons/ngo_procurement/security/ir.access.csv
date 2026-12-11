@@ -5,3 +5,6 @@ ngo_commitment_budget_boundary,NGO commitment budget read boundary,ngo.funding.c
 ngo_release_company_boundary,NGO release company boundary,ngo.funding.release,,crud,"[('company_id', 'in', company_ids)]"
 ngo_release_commitment_boundary,NGO release commitment read boundary,ngo.funding.release,,crud,"[('commitment_id', 'access', 'read')]"
 ngo_release_viewer,NGO release viewer,ngo.funding.release,ngo_projects.group_ngo_project_viewer,r,
+ngo_bill_attribution_company_boundary,NGO attribution company boundary,ngo.funding.bill.attribution,,crud,"[('company_id', 'in', company_ids)]"
+ngo_bill_attribution_funding_boundary,NGO attribution source read boundary,ngo.funding.bill.attribution,,crud,"[('move_line_id', 'access', 'read'), ('budget_line_id', 'access', 'read'), '|', ('commitment_id', '=', False), ('commitment_id', 'access', 'read')]"
+ngo_bill_attribution_approver,NGO attribution approval reader,ngo.funding.bill.attribution,ngo_projects.group_funding_approver,r,
