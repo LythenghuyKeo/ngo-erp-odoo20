@@ -29,7 +29,7 @@ jobs:
           ruff format --check addons scripts
           python -m compileall -q addons scripts
           python scripts/validate_repo.py
-      - name: Verify NGO-16 reconciliation contract and regressions
+      - name: Verify NGO-16 and NGO-20 reconciliation examples and regressions
         run: make reconciliation-check
       - name: Create ephemeral test credentials
         shell: bash
