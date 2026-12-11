@@ -10,7 +10,7 @@ finance tracking, and donor reporting. Not all of it is built.
 | Area | Addon | Status |
 |---|---|---|
 | Grants | `ngo_grants` | Donors, grants, approval workflow, documents |
-| Projects | `ngo_projects` | Project registry and grant allocations. Project activation is deferred |
+| Projects | `ngo_projects` | Project registry, grant allocations and [budget line approval](design/ngo-21-budget-availability.md). Project activation is deferred |
 | Expenses | `ngo_expenses` | Draft expense requests. Approval and budget enforcement are not built |
 | Procurement | `ngo_procurement` | Links procurement to financial commitments (early stage) |
 | Reporting | `ngo_reporting` | Planned. [Contract](design/ngo-16-financial-reporting-contract.md), [event prototype](design/ngo-20-budget-vs-actual-prototype.md) and checks exist, but no report |

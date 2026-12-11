@@ -1,0 +1,31 @@
+# NGO-21 Grant budget availability
+
+## Budget approval
+
+Funding Approvers approve draft lines that belong to approved allocations they
+can access. Approval records the actor and server time. New lines start in
+draft. An approved or closed line keeps its amount and approval evidence.
+
+Budget lines inherit their allocation's company, project, grant and currency.
+Read access follows both the allowed companies and the parent allocation.
+The sum of configured budget lines can equal the parent allocation amount.
+Budget line edits and allocation amount changes share the existing funding
+lock so concurrent edits cannot pass the same ceiling independently.
+
+The module upgrade adds nullable approval evidence to existing lines and
+preserves their state and amount. Review any legacy approved lines without
+evidence before including them in availability. Rolling back the code does
+not erase historic approval columns. Use a backup for a full database rollback.
+
+## Later slices
+
+The planned read-only calculation uses approved, evidenced budget lines and
+groups totals by currency. Open commitment excludes final closures. Availability
+equals budget minus posted actuals minus open commitments and can be negative.
+See the [financial reporting contract](ngo-16-financial-reporting-contract.md)
+and [stage expectations](../examples/ngo-20-stage-expectations.csv).
+
+Release and bill attribution are separate slices. For NGO-21, all recorded
+tax counts as non-recoverable. Attribution still requires source evidence
+linking the recorded tax amount to the bill line and an explicit
+credit-to-original mapping. The calculation does not reserve funds.

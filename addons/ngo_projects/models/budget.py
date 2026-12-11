@@ -9,6 +9,7 @@ from ..domain.budget_rules import (
     validate_budget_category_name,
     validate_budget_line_amount,
 )
+from .access import check_funding_approver
 
 GRANT_MANAGER_GROUP = "ngo_grants.group_grant_manager"
 
@@ -168,6 +169,9 @@ class NgoBudgetLine(models.Model):
         default="draft",
         required=True,
     )
+    approved_by = fields.Many2one("res.users", readonly=True, copy=False, ondelete="restrict")
+    approved_on = fields.Datetime(readonly=True, copy=False)
+
     # Stored related fields from allocation for reporting and filtering
     grant_id = fields.Many2one(
         "ngo.grant",
@@ -217,28 +221,104 @@ class NgoBudgetLine(models.Model):
 
     @api.model_create_multi
     def create(self, vals_list):
+        self.check_access("create")
+        defaults = self.default_get(["allocation_id", "category_id"])
+        values_list = []
         for vals in vals_list:
-            # Ensure category company matches allocation company
-            allocation_id = vals.get("allocation_id")
-            category_id = vals.get("category_id")
+            self._check_server_fields(vals, creating=True)
+            values = {
+                **defaults,
+                **vals,
+                "state": "draft",
+                "approved_by": False,
+                "approved_on": False,
+            }
+            allocation = self.env["ngo.project.grant.allocation"].browse(
+                values.get("allocation_id")
+            )
+            category = self.env["ngo.budget.category"].browse(values.get("category_id"))
+            allocation.check_access("read")
+            category.check_access("read")
+            if allocation and category and category.company_id != allocation.company_id:
+                raise ValidationError(
+                    self.env._("Budget category must belong to the same company as the allocation.")
+                )
+            values_list.append(values)
 
-            if allocation_id and category_id:
-                allocation = self.env["ngo.project.grant.allocation"].browse(allocation_id)
-                category = self.env["ngo.budget.category"].browse(category_id)
-
-                if category.company_id.id != allocation.company_id.id:
-                    raise ValidationError(
-                        self.env._(
-                            "Budget category must belong to the same company as the allocation."
-                        )
-                    )
-
-        return super().create(vals_list)
+        allocations = self.env["ngo.project.grant.allocation"].browse(
+            [values["allocation_id"] for values in values_list if values.get("allocation_id")]
+        )
+        allocations._lock()
+        lines = super().create(values_list)
+        self._check_allocation_ceiling(allocations)
+        return lines
 
     def write(self, vals):
-        # Reject changes to allocation or category
+        self.check_access("write")
+        self._check_server_fields(vals)
         if "allocation_id" in vals:
             raise UserError(self.env._("Budget line allocation cannot be changed after creation."))
         if "category_id" in vals:
             raise UserError(self.env._("Budget line category cannot be changed after creation."))
-        return super().write(vals)
+        if "amount" not in vals:
+            return super().write(vals)
+
+        allocations = self.allocation_id
+        allocations._lock()
+        self.invalidate_recordset(["state"])
+        if any(line.state != "draft" for line in self):
+            raise UserError(self.env._("Only draft budget lines can change amount."))
+        result = super().write(vals)
+        self._check_allocation_ceiling(allocations)
+        return result
+
+    def _check_server_fields(self, vals, *, creating=False):
+        protected = {
+            "approved_by",
+            "approved_on",
+            "grant_id",
+            "project_id",
+            "company_id",
+            "currency_id",
+        }
+        if protected.intersection(vals) or (
+            "state" in vals and (not creating or vals["state"] != "draft")
+        ):
+            raise AccessError(
+                self.env._("Budget line state and approval fields belong to the workflow.")
+            )
+
+    @api.model
+    def _check_allocation_ceiling(self, allocations):
+        if not allocations:
+            return
+        # Count all siblings for integrity. This aggregate is never exposed to the caller.
+        rows = self.sudo()._read_group(
+            [("allocation_id", "in", allocations.ids)],
+            groupby=["allocation_id"],
+            aggregates=["amount:sum"],
+        )
+        totals = {allocation.id: amount for allocation, amount in rows}
+        for allocation in allocations:
+            total = totals.get(allocation.id, 0.0)
+            if allocation.currency_id.compare_amounts(total, allocation.amount) > 0:
+                raise ValidationError(
+                    self.env._("Budget lines cannot exceed the allocation amount.")
+                )
+
+    def action_approve(self):
+        check_funding_approver(self.env)
+        self.check_access("write")
+        allocations = self.allocation_id
+        allocations.check_access("read")
+        allocations._lock()
+        self.invalidate_recordset(["state"])
+        for line in self:
+            if line.state != "draft":
+                raise UserError(self.env._("Only draft budget lines can be approved."))
+            if line.allocation_id.state != "approved":
+                raise UserError(self.env._("The allocation must be approved first."))
+        self._check_allocation_ceiling(allocations)
+        return super().write(
+            {"state": "approved", "approved_by": self.env.uid, "approved_on": fields.Datetime.now()}
+        )
