@@ -11,12 +11,24 @@ class TestExpenseFundingGuards(FundingCase):
         grant = self._grant()
         self._expense(grant=grant)
 
-        with self.assertRaisesRegex(UserError, "draft expense"):
+        with self.assertRaisesRegex(UserError, "expense requests"):
             grant.action_close()
 
         expenses = self.env["ngo.expense.request"].search([("grant_id", "=", grant.id)])
         expenses.unlink()
 
+        grant.action_close()
+        self.assertEqual(grant.state, "closed")
+
+    def test_grant_close_when_expense_awaits_approval_rejects(self):
+        grant = self._grant()
+        expense = self._expense(grant=grant)
+        expense.with_user(self.requester).action_submit()
+
+        with self.assertRaisesRegex(UserError, "unresolved expense requests"):
+            grant.action_close()
+
+        expense.with_user(self.expense_manager).action_reject("No longer needed")
         grant.action_close()
         self.assertEqual(grant.state, "closed")
 
@@ -50,6 +62,19 @@ class TestExpenseFundingGuards(FundingCase):
         self._as_approver(allocation).write({"decision_reason": "Funding no longer needed"})
         self._as_approver(allocation).action_cancel()
         self.assertEqual(allocation.state, "cancelled")
+
+    def test_allocation_cancel_when_linked_expense_awaits_approval_rejects(self):
+        grant = self._grant()
+        project = self._project()
+        allocation = self._allocation(grant=grant, project=project)
+        self._as_approver(allocation).action_approve()
+        expense = self._expense(grant=grant, project=project)
+        expense.with_user(self.requester).action_submit()
+
+        with self.assertRaisesRegex(UserError, "unresolved expense requests"):
+            self._as_approver(allocation).action_cancel()
+
+        self.assertEqual(allocation.state, "approved")
 
     def test_grant_company_or_currency_change_when_draft_exists_rejects(self):
         """Test that grant identity changes are blocked when drafts exist."""
