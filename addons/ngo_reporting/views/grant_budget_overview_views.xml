@@ -1,0 +1,86 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<odoo>
+    <record id="view_ngo_grant_budget_overview_wizard_form" model="ir.ui.view">
+        <field name="name">ngo.grant.budget.overview.wizard.form</field>
+        <field name="model">ngo.grant.budget.overview.wizard</field>
+        <field name="arch" type="xml">
+            <form string="Grant Budget Overview">
+                <sheet>
+                    <div class="alert alert-info" role="status">
+                        Read-only overview of approved budgets, open commitments, posted actuals,
+                        and available balances for the active company.
+                    </div>
+                    <group>
+                        <group string="Filters">
+                            <field name="company_id"/>
+                            <field name="grant_ids" widget="many2many_tags"/>
+                            <field name="project_ids" widget="many2many_tags"/>
+                            <field name="category_ids" widget="many2many_tags"/>
+                        </group>
+                        <group string="Snapshot">
+                            <field name="snapshot_date"/>
+                            <div class="text-muted">
+                                Current data only. Historical balances are not available.
+                            </div>
+                        </group>
+                    </group>
+                    <div class="alert alert-info" role="status"
+                         invisible="not has_refreshed or has_results">
+                        No approved budget lines match your selection.
+                    </div>
+                    <field name="has_refreshed" invisible="1"/>
+                    <field name="has_results" invisible="1"/>
+                    <notebook>
+                        <page string="Budget Lines">
+                            <field name="line_ids" nolabel="1" readonly="1">
+                                <list create="0" edit="0" delete="0">
+                                    <field name="grant_id"/>
+                                    <field name="project_id"/>
+                                    <field name="category_id"/>
+                                    <field name="currency_id"/>
+                                    <field name="budget_line_id" column_invisible="True"/>
+                                    <field name="budget"/>
+                                    <field name="open_commitments"/>
+                                    <field name="posted_actuals"/>
+                                    <field name="available_balance"/>
+                                </list>
+                            </field>
+                        </page>
+                        <page string="Totals by Currency">
+                            <field name="total_ids" nolabel="1" readonly="1">
+                                <list create="0" edit="0" delete="0">
+                                    <field name="currency_id"/>
+                                    <field name="budget"/>
+                                    <field name="open_commitments"/>
+                                    <field name="posted_actuals"/>
+                                    <field name="available_balance"/>
+                                </list>
+                            </field>
+                        </page>
+                    </notebook>
+                </sheet>
+                <footer>
+                    <button name="action_refresh" string="Refresh Overview" type="object"
+                            class="btn-primary"/>
+                    <button name="action_clear_filters" string="Clear Filters" type="object"/>
+                    <button string="Close" special="cancel"/>
+                </footer>
+            </form>
+        </field>
+    </record>
+
+    <record id="action_ngo_grant_budget_overview" model="ir.actions.act_window">
+        <field name="name">Grant Budget Overview</field>
+        <field name="res_model">ngo.grant.budget.overview.wizard</field>
+        <field name="view_mode">form</field>
+        <field name="view_id" ref="view_ngo_grant_budget_overview_wizard_form"/>
+        <field name="target">current</field>
+    </record>
+
+    <menuitem id="menu_ngo_grant_budget_overview"
+              name="Budget Overview"
+              parent="ngo_grants.menu_ngo_root"
+              action="action_ngo_grant_budget_overview"
+              sequence="40"
+              groups="ngo_projects.group_ngo_project_viewer"/>
+</odoo>

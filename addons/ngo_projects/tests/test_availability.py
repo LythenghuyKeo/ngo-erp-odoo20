@@ -1,4 +1,4 @@
-from odoo.exceptions import AccessError
+from odoo.exceptions import AccessError, ValidationError
 
 from ..domain.availability import available, open_commitment
 from .common import FundingCase
@@ -63,3 +63,39 @@ class TestBudgetAvailability(FundingCase):
         for user in (self.portal, self.employee):
             with self.assertRaises(AccessError):
                 self._model("ngo.budget.availability", user).get_availability(line_ids=[line.id])
+
+    def test_availability_when_filtered_by_category_returns_only_matching_lines(self):
+        allocation = self._allocation()
+        self._as_approver(allocation).action_approve()
+        categories = self.env["ngo.budget.category"].create(
+            [
+                {
+                    "code": "AVAIL_FILTER_A",
+                    "name": "Availability Filter A",
+                    "description": "Availability category filter test",
+                },
+                {
+                    "code": "AVAIL_FILTER_B",
+                    "name": "Availability Filter B",
+                    "description": "Availability category filter test",
+                },
+            ]
+        )
+        lines = self.env["ngo.budget.line"].create(
+            [
+                {"allocation_id": allocation.id, "category_id": categories[0].id, "amount": 40},
+                {"allocation_id": allocation.id, "category_id": categories[1].id, "amount": 60},
+            ]
+        )
+        self._as_approver(lines).action_approve()
+        service = self._model("ngo.budget.availability", self.viewer)
+
+        result = service.get_availability(category_ids=[categories[0].id])
+
+        self.assertSetEqual(set(result["lines"]), {lines[0].id})
+        self.assertEqual(
+            result["totals"][allocation.currency_id.id],
+            {"budget": 40, "open": 0, "actual": 0, "available": 40},
+        )
+        with self.assertRaises(ValidationError):
+            service.get_availability(category_ids=[True])
