@@ -3,12 +3,19 @@
 from odoo import _, api, fields, models
 from odoo.exceptions import AccessError, UserError, ValidationError
 
-from ..domain.expense_rules import validate_expense_amount, validate_expense_date
+from ..domain.expense_rules import (
+    validate_expense_amount,
+    validate_expense_date,
+    validate_expense_description,
+)
+
+EXPENSE_MANAGER_GROUP = "ngo_expenses.group_expense_manager"
+GRANT_APPROVER_GROUP = "ngo_grants.group_grant_approver"
 
 
 class ExpenseRequest(models.Model):
     _name = "ngo.expense.request"
-    _description = "Draft Expense Request"
+    _description = "NGO Expense Request"
     _order = "expense_date DESC, create_date DESC"
 
     IMMUTABLE = frozenset({"grant_id", "project_id", "company_id", "currency_id", "state"})
@@ -59,11 +66,21 @@ class ExpenseRequest(models.Model):
     expense_date = fields.Date(required=True, string="Expense Date")
     description = fields.Text(required=True, string="Description")
     state = fields.Selection(
-        [("draft", "Draft")],
+        [
+            ("draft", "Draft"),
+            ("pending_manager", "Pending Expense Manager"),
+            ("pending_grant_approver", "Pending Grant Approver"),
+            ("approved_pending_reservation", "Approved Pending Reservation"),
+            ("rejected", "Rejected"),
+        ],
         required=True,
         readonly=True,
         copy=False,
         default="draft",
+    )
+    review_reason = fields.Text(copy=False)
+    approval_event_ids = fields.One2many(
+        "ngo.expense.approval.event", "request_id", readonly=True, copy=False
     )
 
     @api.depends("grant_id", "expense_date")
@@ -86,9 +103,12 @@ class ExpenseRequest(models.Model):
                 raise AccessError(_("Company and currency come from the grant."))
             if values.get("state", "draft") != "draft":
                 raise UserError(_("Expense requests start as drafts."))
+            if {"review_reason", "approval_event_ids"}.intersection(values):
+                raise AccessError(_("Review reasons and approval history are workflow-managed."))
             for field_name in ("grant_id", "category_id", "expense_date", "description"):
                 if not values.get(field_name):
                     raise ValidationError(_("Expense field %s is required.", field_name))
+            values["description"] = self._normalize_description(values["description"])
             values["requester_id"] = self.env.uid
             self._check_amount_value(values.get("amount"))
             prepared.append(values)
@@ -112,20 +132,186 @@ class ExpenseRequest(models.Model):
     def write(self, vals):
         if "requester_id" in vals:
             raise AccessError(_("The requester cannot be changed."))
+        if "review_reason" in vals:
+            if set(vals) != {"review_reason"}:
+                raise UserError(_("A review reason must be updated separately from request data."))
+            self.check_access("write")
+            self.invalidate_recordset(["state", "requester_id"])
+            for request in self:
+                request._check_stage_reviewer()
+            reason = vals["review_reason"]
+            if reason is not False and reason is not None and not isinstance(reason, str):
+                raise ValidationError(_("A review reason must be text."))
+            return super().write({"review_reason": reason.strip() or False if reason else False})
         if self.IMMUTABLE.intersection(vals):
             raise UserError(_("Grant, project, company, currency and state cannot be changed."))
         if any(request.state != "draft" for request in self):
             raise UserError(_("Only draft expense requests can be edited."))
         if "amount" in vals:
             self._check_amount_value(vals["amount"])
+        if "description" in vals:
+            vals = {**vals, "description": self._normalize_description(vals["description"])}
         result = super().write(vals)
         self._validate_links(check_category_active="category_id" in vals)
         return result
+
+    def action_submit(self):
+        self.check_access("write")
+        self.invalidate_recordset(["state", "requester_id"])
+        for request in self:
+            if request.requester_id != self.env.user:
+                raise AccessError(_("Only the requester can submit this expense request."))
+            if request.state != "draft":
+                raise UserError(_("Only draft expense requests can be submitted."))
+        self._lock_approval_funding()
+        self.invalidate_recordset(["state", "requester_id"])
+        for request in self:
+            if request.requester_id != self.env.user:
+                raise AccessError(_("Only the requester can submit this expense request."))
+            if request.state != "draft":
+                raise UserError(_("Only draft expense requests can be submitted."))
+            request._validate_links(check_category_active=False)
+        return self._record_transitions(
+            [(request, "pending_manager", "requester", "submitted", False) for request in self]
+        )
+
+    def action_approve(self, reason=None):
+        self.check_access("write")
+        self._preauthorize_decisions()
+        explicit_reason = self._normalize_optional_reason(reason)
+        self._lock_approval_funding()
+        self.invalidate_recordset(["state", "requester_id", "review_reason"])
+        transitions = []
+        for request in self:
+            stage = request._approval_stage()
+            target = (
+                "pending_grant_approver"
+                if stage == "expense_manager"
+                else "approved_pending_reservation"
+            )
+            request._check_stage_reviewer(stage)
+            # Grant Approvers need workflow rights, not broad project-read access.
+            request.sudo()._validate_links(check_category_active=False)
+            decision_reason = (
+                explicit_reason
+                if reason is not None
+                else self._normalize_optional_reason(request.review_reason)
+            )
+            transitions.append((request, target, stage, "approved", decision_reason))
+        return self._record_transitions(transitions)
+
+    def action_reject(self, reason=None):
+        return self._decide_with_reason("rejected", "rejected", reason)
+
+    def action_return(self, reason=None):
+        return self._decide_with_reason("draft", "returned", reason)
+
+    def _decide_with_reason(self, target, outcome, reason):
+        self.check_access("write")
+        self._preauthorize_decisions()
+        explicit_reason = self._normalize_optional_reason(reason)
+        self._lock_approval_funding()
+        self.invalidate_recordset(["state", "requester_id", "review_reason"])
+        transitions = []
+        for request in self:
+            stage = request._approval_stage()
+            request._check_stage_reviewer(stage)
+            decision_reason = (
+                explicit_reason
+                if reason is not None
+                else self._normalize_optional_reason(request.review_reason)
+            )
+            if not decision_reason:
+                raise ValidationError(_("A reason is required to reject or return a request."))
+            transitions.append((request, target, stage, outcome, decision_reason))
+        return self._record_transitions(transitions)
+
+    def _lock_approval_funding(self):
+        self._lock_funding(
+            [
+                {"grant_id": request.grant_id.id, "project_id": request.project_id.id}
+                for request in self
+            ]
+        )
+
+    def _preauthorize_decisions(self):
+        self.invalidate_recordset(["state", "requester_id"])
+        for request in self:
+            stage = request._approval_stage()
+            if not stage:
+                raise UserError(_("Only requests awaiting a decision can be processed."))
+            request._check_stage_reviewer(stage)
+
+    def _approval_stage(self):
+        self.ensure_one()
+        return {
+            "pending_manager": "expense_manager",
+            "pending_grant_approver": "grant_approver",
+        }.get(self.state)
+
+    def _check_stage_reviewer(self, stage=None):
+        self.ensure_one()
+        if self.requester_id == self.env.user:
+            raise AccessError(_("Requesters cannot approve, reject, or return their own requests."))
+        if stage is None:
+            stage = self._approval_stage()
+        if stage == "expense_manager":
+            allowed = self.env.user.has_group(EXPENSE_MANAGER_GROUP)
+            role = _("Only Expense Managers may decide at the manager stage.")
+        elif stage == "grant_approver":
+            allowed = self.env.user.has_group(GRANT_APPROVER_GROUP)
+            role = _("Only Grant Approvers may decide at the grant approval stage.")
+        else:
+            raise UserError(_("This request is not awaiting a reviewer decision."))
+        if not allowed:
+            raise AccessError(role)
+        if stage == "grant_approver" and self._manager_approver_id() == self.env.uid:
+            raise AccessError(
+                _("The Grant Approver must differ from the Expense Manager who approved first.")
+            )
+
+    def _manager_approver_id(self):
+        self.ensure_one()
+        events = self.approval_event_ids
+        last_submission = events.filtered(lambda item: item.outcome == "submitted")[-1:]
+        manager_events = events.filtered(
+            lambda item: item.stage == "expense_manager" and item.outcome == "approved"
+        )
+        if last_submission:
+            manager_events = manager_events.filtered(lambda item: item.id > last_submission.id)
+        event = manager_events[-1:]
+        if not event:
+            raise UserError(_("The manager approval history is missing."))
+        return event.actor_id.id
+
+    @staticmethod
+    def _normalize_optional_reason(reason):
+        if reason is None or reason is False:
+            return False
+        if not isinstance(reason, str):
+            raise ValidationError(_("A decision reason must be text."))
+        return reason.strip() or False
+
+    def _record_transitions(self, transitions):
+        for request, target, stage, outcome, reason in transitions:
+            super(ExpenseRequest, request).write({"state": target, "review_reason": False})
+            self.env["ngo.expense.approval.event"]._append(
+                request, stage, outcome, self.env.uid, reason
+            )
+        return True
 
     @api.ondelete(at_uninstall=False)
     def _unlink_only_draft(self):
         if any(request.state != "draft" for request in self):
             raise UserError(_("Only draft expense requests can be deleted."))
+        if any(request.approval_event_ids for request in self):
+            raise UserError(_("Expense requests with approval history cannot be deleted."))
+
+    def _normalize_description(self, description):
+        try:
+            return validate_expense_description(description)
+        except ValueError as exc:
+            raise ValidationError(str(exc)) from exc
 
     def _check_amount_value(self, amount):
         """Validate amount before Monetary field conversion.
@@ -169,6 +355,9 @@ class ExpenseRequest(models.Model):
                 period = (allocation.date_start, allocation.date_end)
 
             try:
+                normalized_description = validate_expense_description(request.description)
+                if normalized_description != request.description:
+                    raise ValueError(_("Expense description must be trimmed before submission."))
                 validate_expense_amount(request.amount)
                 validate_expense_date(request.expense_date, *period)
             except ValueError as exc:

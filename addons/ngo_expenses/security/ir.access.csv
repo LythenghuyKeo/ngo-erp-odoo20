@@ -1,5 +1,13 @@
 id,name,model_id,group_id/id,operation,domain
 ngo_expense_company_boundary,Expense request company boundary,ngo.expense.request,,crud,"[('company_id', 'in', company_ids)]"
-ngo_expense_draft_boundary,Expense request draft-only changes,ngo.expense.request,,ud,"[('state', '=', 'draft')]"
+ngo_expense_workflow_write_boundary,Expense request workflow write boundary,ngo.expense.request,,u,"[]"
+ngo_expense_draft_delete_boundary,Expense request draft-only deletion,ngo.expense.request,,d,"[('state', '=', 'draft')]"
 ngo_expense_requester,Expense requester own requests,ngo.expense.request,group_expense_requester,crud,"[('requester_id', '=', user.id)]"
 ngo_expense_manager,Expense manager all requests,ngo.expense.request,group_expense_manager,crud,
+ngo_expense_grant_approver_review,Grant approver expense decisions,ngo.expense.request,ngo_grants.group_grant_approver,u,"[('state', '=', 'pending_grant_approver')]"
+ngo_expense_grant_approver_audit,Grant approver expense history,ngo.expense.request,ngo_grants.group_grant_approver,r,"[('state', 'in', ['pending_grant_approver', 'approved_pending_reservation', 'rejected'])]"
+ngo_expense_event_company_boundary,Expense approval event company boundary,ngo.expense.approval.event,,r,"[('company_id', 'in', company_ids)]"
+ngo_expense_event_parent_boundary,Expense approval event parent boundary,ngo.expense.approval.event,,r,"[('request_id', 'access', 'read')]"
+ngo_expense_event_requester,Expense requester own approval history,ngo.expense.approval.event,group_expense_requester,r,"[('request_id.requester_id', '=', user.id)]"
+ngo_expense_event_manager,Expense manager approval history,ngo.expense.approval.event,group_expense_manager,r,
+ngo_expense_event_grant_approver,Grant approver expense history,ngo.expense.approval.event,ngo_grants.group_grant_approver,r,

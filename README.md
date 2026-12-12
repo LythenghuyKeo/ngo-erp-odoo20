@@ -9,17 +9,19 @@ It is not a full ERP yet. See [docs/architecture.md](docs/architecture.md) for t
 |---|---|
 | `ngo_grants` | Donors and grants, with a Draft → Submitted → Active → Closed approval flow |
 | `ngo_projects` | NGO project registry, grant-to-project funding allocations and [budget line approval](docs/design/ngo-21-budget-availability.md) |
-| `ngo_expenses` | Draft expense requests |
+| `ngo_expenses` | Expense requests with Expense Manager and Grant Approver review |
 | `ngo_procurement` | Procurement links to financial records |
 
 Limits to know:
 
 - Allocations are funding ceilings, not cash balances or spending authority.
 - NGO projects stay in Draft. Project activation is not built yet.
-- Budget availability is read-only. Expense approval and currency conversion are still pending.
+- Budget availability is read-only. Fully approved expenses remain pending reservation integration
+  and are not authorization to spend. Currency conversion is still pending.
 
 Details: [grant approval](docs/design/ngo-10-grant-approval.md),
-[project registry](docs/design/ngo-11-project-registry.md).
+[project registry](docs/design/ngo-11-project-registry.md),
+[expense approval](docs/design/ngo-22-expense-approval.md).
 
 ## Requirements
 
