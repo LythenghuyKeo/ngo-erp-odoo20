@@ -3,6 +3,23 @@
 import math
 from datetime import date
 
+FUNDING_GUARD_STATES = (
+    "draft",
+    "pending_manager",
+    "pending_grant_approver",
+    "approved_pending_reservation",
+)
+
+
+def validate_expense_description(description):
+    """Return a trimmed non-empty description."""
+    if not isinstance(description, str):
+        raise ValueError("Expense description must be text.")
+    normalized = description.strip()
+    if not normalized:
+        raise ValueError("Expense description cannot be blank.")
+    return normalized
+
 
 def validate_expense_amount(amount):
     """Reject bool, non-number, NaN, infinity, zero and negatives."""

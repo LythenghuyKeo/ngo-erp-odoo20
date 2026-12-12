@@ -99,6 +99,17 @@ class TestExpenseRequest(FundingCase):
         self.assertEqual(expense.amount, 75)
         self.assertEqual(expense.description, "Updated description")
 
+    def test_expense_when_description_is_blank_rejects_and_valid_update_is_trimmed(self):
+        expense = self._expense()
+
+        with self.assertRaises(ValidationError):
+            expense.write({"description": "   "})
+        expense.write({"description": "  Updated description  "})
+        self.assertEqual(expense.description, "Updated description")
+
+        with self.assertRaises(ValidationError):
+            self._expense(description="  ")
+
     def test_expense_when_grant_project_or_derived_field_changed_rejects(self):
         """Test that immutable fields cannot be changed."""
         expense = self._expense()
@@ -296,14 +307,23 @@ class TestExpenseRequest(FundingCase):
 
         self.assertEqual(self.env["ngo.expense.request"].search_count([]), 0)
 
-    def test_expense_access_when_loaded_contains_draft_only_restriction(self):
-        """Test that ir.access.csv contains draft-only restriction."""
-        accesses = self.env["ir.access"].search(
+    def test_expense_access_when_loaded_contains_workflow_and_draft_delete_boundaries(self):
+        """Test that writes support workflow and deletion remains draft-only."""
+        write_access = self.env["ir.access"].search(
             [
                 ("model_id", "=", "ngo.expense.request"),
-                ("name", "=", "Expense request draft-only changes"),
+                ("name", "=", "Expense request workflow write boundary"),
             ]
         )
-        self.assertEqual(len(accesses), 1)
-        access = accesses[0]
-        self.assertIn("draft", access.domain)
+        delete_access = self.env["ir.access"].search(
+            [
+                ("model_id", "=", "ngo.expense.request"),
+                ("name", "=", "Expense request draft-only deletion"),
+            ]
+        )
+        self.assertEqual(len(write_access), 1)
+        self.assertEqual(len(delete_access), 1)
+        self.assertEqual(write_access.operation, "u")
+        self.assertEqual(write_access.domain, "[]")
+        self.assertEqual(delete_access.operation, "d")
+        self.assertIn("draft", delete_access.domain)
