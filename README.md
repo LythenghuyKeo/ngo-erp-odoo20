@@ -11,6 +11,7 @@ It is not a full ERP yet. See [docs/architecture.md](docs/architecture.md) for t
 | `ngo_projects` | NGO project registry, grant-to-project funding allocations and [budget line approval](docs/design/ngo-21-budget-availability.md) |
 | `ngo_expenses` | Expense requests with Expense Manager and Grant Approver review |
 | `ngo_procurement` | Links approved expense requests to existing RFQs; commitment posting remains deferred |
+| `ngo_reporting` | Read-only grant budget overview by grant, project, category and currency |
 
 Limits to know:
 
@@ -18,12 +19,15 @@ Limits to know:
 - NGO projects stay in Draft. Project activation is not built yet.
 - Budget availability is read-only. Fully approved expenses remain pending reservation integration
   and are not authorization to spend. Currency conversion is still pending.
+- The grant budget overview shows the current snapshot only; it does not reconstruct historical
+  balances or combine totals across currencies.
 - Linked purchase orders remain unconfirmed until NGO-26 reservation integration.
 
 Details: [grant approval](docs/design/ngo-10-grant-approval.md),
 [project registry](docs/design/ngo-11-project-registry.md),
 [expense approval](docs/design/ngo-22-expense-approval.md),
-[expense procurement link](docs/design/ngo-23-expense-procurement-link.md).
+[expense procurement link](docs/design/ngo-23-expense-procurement-link.md),
+[grant budget overview](docs/design/ngo-24-grant-budget-overview.md).
 
 ## Requirements
 
