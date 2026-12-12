@@ -54,13 +54,21 @@ class FundingCase(BaseFundingCase):
             "requester_b": "ngo_expenses.group_expense_requester",
             "requester_ab": "ngo_expenses.group_expense_requester",
             "expense_manager": "ngo_expenses.group_expense_manager",
+            "expense_grant_approver": "ngo_grants.group_grant_approver",
+            "expense_manager_grant_approver": (
+                "ngo_expenses.group_expense_manager,ngo_grants.group_grant_approver"
+            ),
+            "requester_manager": (
+                "ngo_expenses.group_expense_requester,ngo_expenses.group_expense_manager"
+            ),
+            "grant_approver_b": "ngo_grants.group_grant_approver",
             "requester_grant_approver": (
                 "ngo_expenses.group_expense_requester,ngo_grants.group_grant_approver"
             ),
         }
         for name, groups in requester_roles.items():
             companies = cls.company_a
-            if name == "requester_b":
+            if name in {"requester_b", "grant_approver_b"}:
                 companies = cls.company_b
             elif name == "requester_ab":
                 companies = cls.company_a | cls.company_b

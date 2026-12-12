@@ -11,7 +11,7 @@ finance tracking, and donor reporting. Not all of it is built.
 |---|---|---|
 | Grants | `ngo_grants` | Donors, grants, approval workflow, documents |
 | Projects | `ngo_projects` | Project registry, grant allocations and [budget line approval](design/ngo-21-budget-availability.md). Project activation is deferred |
-| Expenses | `ngo_expenses` | Draft expense requests. Approval and budget enforcement are not built |
+| Expenses | `ngo_expenses` | Expense requests with multi-level approval; approved requests still require NGO-26 reservation before spending |
 | Procurement | `ngo_procurement` | Links procurement to financial commitments (early stage) |
 | Reporting | `ngo_reporting` | Planned. [Contract](design/ngo-16-financial-reporting-contract.md), [event prototype](design/ngo-20-budget-vs-actual-prototype.md) and checks exist. Current [budget availability](design/ngo-21-budget-availability.md) is exposed through the read-only service |
 
@@ -95,6 +95,7 @@ Volumes: postgres_data (database), odoo_data (filestore)
 
 Related designs: [grant approval](design/ngo-10-grant-approval.md),
 [project registry](design/ngo-11-project-registry.md),
+[expense approval](design/ngo-22-expense-approval.md),
 [grant and project contract](design/ngo-07-grant-project-contract.md).
 
 ## 5. Delivery

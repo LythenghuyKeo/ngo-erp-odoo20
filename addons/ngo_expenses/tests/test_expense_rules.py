@@ -4,7 +4,11 @@ from datetime import date
 
 from odoo.tests import TransactionCase
 
-from ..domain.expense_rules import validate_expense_amount, validate_expense_date
+from ..domain.expense_rules import (
+    validate_expense_amount,
+    validate_expense_date,
+    validate_expense_description,
+)
 
 
 class TestExpenseRules(TransactionCase):
@@ -21,6 +25,13 @@ class TestExpenseRules(TransactionCase):
         validate_expense_amount(50)
         validate_expense_amount(0.01)
         validate_expense_amount(100.50)
+
+    def test_description_when_blank_or_non_text_rejects_and_valid_value_is_trimmed(self):
+        for description in (" ", "\n\t", None, 12):
+            with self.subTest(description=description), self.assertRaises(ValueError):
+                validate_expense_description(description)
+
+        self.assertEqual(validate_expense_description("  Receipt attached  "), "Receipt attached")
 
     def test_date_when_missing_incomplete_period_or_outside_rejects_and_bounds_accept(self):
         """Test date validation with various scenarios."""
