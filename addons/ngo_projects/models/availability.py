@@ -10,7 +10,7 @@ class NgoBudgetAvailability(models.AbstractModel):
     _description = "Read-only NGO Budget Availability"
 
     @api.model
-    def get_availability(self, grant_ids=(), project_ids=(), line_ids=()):
+    def get_availability(self, grant_ids=(), project_ids=(), line_ids=(), category_ids=()):
         user = self.env.user
         if user.share or not user.has_group(NGO_VIEWER):
             raise AccessError(self.env._("Only NGO Project Viewers can read budget availability."))
@@ -21,7 +21,12 @@ class NgoBudgetAvailability(models.AbstractModel):
             ("allocation_id.state", "=", "approved"),
             ("company_id", "=", self.env.company.id),
         ]
-        for field, ids in (("grant_id", grant_ids), ("project_id", project_ids), ("id", line_ids)):
+        for field, ids in (
+            ("grant_id", grant_ids),
+            ("project_id", project_ids),
+            ("id", line_ids),
+            ("category_id", category_ids),
+        ):
             if not isinstance(ids, (list, tuple)) or any(
                 type(value) is not int or value <= 0 for value in ids
             ):

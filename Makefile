@@ -6,8 +6,8 @@ PYTHON ?= python3
 RUFF ?= ruff
 DB ?= ngo_dev
 TEST_DB ?= ngo_test
-ADDONS ?= ngo_grants,ngo_projects,ngo_expenses
-TEST_TAGS ?= /ngo_grants,/ngo_projects,/ngo_expenses
+ADDONS ?= ngo_grants,ngo_projects,ngo_expenses,ngo_procurement,ngo_reporting
+TEST_TAGS ?= /ngo_grants,/ngo_projects,/ngo_expenses,/ngo_procurement,/ngo_reporting
 
 .PHONY: help setup compose-check build up start tools down ps logs restart upgrade test test-update lint format format-check validate docs-check reconciliation-check quality
 
