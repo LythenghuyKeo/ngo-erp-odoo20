@@ -55,7 +55,9 @@ only the server-side request workflow appends events.
 
 This workflow does not reserve funds, change budget availability, or authorize spending. NGO-26
 must integrate an atomic reservation before `approved_pending_reservation` can become an effective
-spending authorization.
+spending authorization. NGO-23 may link an approved-pending-reservation request to an unconfirmed
+RFQ, but blocks PO confirmation until reservation integration is available
+([NGO-23 contract](ngo-23-expense-procurement-link.md)).
 
 ## Upgrade and rollback
 

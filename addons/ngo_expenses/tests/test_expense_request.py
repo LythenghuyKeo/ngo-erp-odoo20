@@ -99,6 +99,24 @@ class TestExpenseRequest(FundingCase):
         self.assertEqual(expense.amount, 75)
         self.assertEqual(expense.description, "Updated description")
 
+    def test_expense_when_vendor_changed_after_submission_rejects(self):
+        expense = self._expense()
+        expense.with_user(self.requester).action_submit()
+        replacement = self.env["res.partner"].create({"name": "Different Vendor"})
+
+        with self.assertRaises(UserError):
+            expense.with_user(self.requester).write({"vendor_id": replacement.id})
+
+        self.assertEqual(expense.vendor_id, self.vendor)
+
+    def test_expense_when_vendor_company_differs_from_grant_rejects(self):
+        vendor = self.env["res.partner"].create(
+            {"name": "Company B Vendor", "company_id": self.company_b.id}
+        )
+
+        with self.assertRaises(ValidationError):
+            self._expense(vendor_id=vendor.id)
+
     def test_expense_when_description_is_blank_rejects_and_valid_update_is_trimmed(self):
         expense = self._expense()
 

@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<odoo>
+    <record id="view_ngo_expense_request_form_procurement" model="ir.ui.view">
+        <field name="name">ngo.expense.request.form.procurement</field>
+        <field name="model">ngo.expense.request</field>
+        <field name="inherit_id" ref="ngo_expenses.view_ngo_expense_request_form"/>
+        <field name="arch" type="xml">
+            <xpath expr="//sheet" position="inside">
+                <group string="Procurement" groups="purchase.group_purchase_user">
+                    <field name="purchase_order_ids" readonly="1">
+                        <list create="0" edit="0" delete="0">
+                            <field name="name"/>
+                            <field name="partner_id"/>
+                            <field name="company_id"/>
+                            <field name="state"/>
+                        </list>
+                    </field>
+                </group>
+            </xpath>
+        </field>
+    </record>
+</odoo>
