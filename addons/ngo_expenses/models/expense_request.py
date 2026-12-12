@@ -43,6 +43,13 @@ class ExpenseRequest(models.Model):
         index=True,
         string="Project",
     )
+    vendor_id = fields.Many2one(
+        "res.partner",
+        string="Vendor",
+        ondelete="restrict",
+        check_company=True,
+        copy=False,
+    )
     company_id = fields.Many2one(
         "res.company",
         related="grant_id.company_id",
@@ -115,6 +122,7 @@ class ExpenseRequest(models.Model):
         self._lock_funding(prepared)
         requests = super().create(prepared)
         requests._validate_links(check_category_active=True)
+        requests._validate_vendor_company()
         return requests
 
     def _lock_funding(self, vals_list):
@@ -132,11 +140,13 @@ class ExpenseRequest(models.Model):
     def write(self, vals):
         if "requester_id" in vals:
             raise AccessError(_("The requester cannot be changed."))
+        if "vendor_id" in vals and any(request.state != "draft" for request in self):
+            raise UserError(_("The vendor cannot be changed after submission."))
         if "review_reason" in vals:
             if set(vals) != {"review_reason"}:
                 raise UserError(_("A review reason must be updated separately from request data."))
             self.check_access("write")
-            self.invalidate_recordset(["state", "requester_id"])
+            self.invalidate_recordset(["state", "requester_id", "vendor_id"])
             for request in self:
                 request._check_stage_reviewer()
             reason = vals["review_reason"]
@@ -153,6 +163,8 @@ class ExpenseRequest(models.Model):
             vals = {**vals, "description": self._normalize_description(vals["description"])}
         result = super().write(vals)
         self._validate_links(check_category_active="category_id" in vals)
+        if "vendor_id" in vals:
+            self._validate_vendor_company()
         return result
 
     def action_submit(self):
@@ -163,13 +175,19 @@ class ExpenseRequest(models.Model):
                 raise AccessError(_("Only the requester can submit this expense request."))
             if request.state != "draft":
                 raise UserError(_("Only draft expense requests can be submitted."))
+            if not request.vendor_id:
+                raise ValidationError(_("Select a vendor before submitting an expense request."))
+            request._validate_vendor_company()
         self._lock_approval_funding()
-        self.invalidate_recordset(["state", "requester_id"])
+        self.invalidate_recordset(["state", "requester_id", "vendor_id"])
         for request in self:
             if request.requester_id != self.env.user:
                 raise AccessError(_("Only the requester can submit this expense request."))
             if request.state != "draft":
                 raise UserError(_("Only draft expense requests can be submitted."))
+            if not request.vendor_id:
+                raise ValidationError(_("Select a vendor before submitting an expense request."))
+            request._validate_vendor_company()
             request._validate_links(check_category_active=False)
         return self._record_transitions(
             [(request, "pending_manager", "requester", "submitted", False) for request in self]
@@ -312,6 +330,13 @@ class ExpenseRequest(models.Model):
             return validate_expense_description(description)
         except ValueError as exc:
             raise ValidationError(str(exc)) from exc
+
+    def _validate_vendor_company(self):
+        for request in self.filtered("vendor_id"):
+            if request.vendor_id.company_id and request.vendor_id.company_id != request.company_id:
+                raise ValidationError(
+                    _("The expense request vendor must belong to the grant company.")
+                )
 
     def _check_amount_value(self, amount):
         """Validate amount before Monetary field conversion.

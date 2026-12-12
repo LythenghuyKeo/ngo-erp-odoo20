@@ -1,0 +1,197 @@
+from collections import defaultdict
+
+from odoo import api, fields, models
+from odoo.exceptions import AccessError, UserError, ValidationError
+from psycopg2 import IntegrityError
+
+PURCHASE_USER_GROUP = "purchase.group_purchase_user"
+
+
+class PurchaseOrder(models.Model):
+    _inherit = "purchase.order"
+
+    ngo_expense_request_id = fields.Many2one(
+        "ngo.expense.request",
+        string="Approved Expense Request",
+        index=True,
+        ondelete="restrict",
+        check_company=True,
+        copy=False,
+        groups=PURCHASE_USER_GROUP,
+        domain="[('state', '=', 'approved_pending_reservation'), ('company_id', '=', company_id)]",
+    )
+    ngo_active_expense_request_id = fields.Many2one(
+        "ngo.expense.request",
+        compute="_compute_ngo_active_expense_request_id",
+        store=True,
+        index=True,
+        copy=False,
+        readonly=True,
+        check_company=True,
+        groups=PURCHASE_USER_GROUP,
+    )
+
+    _unique_active_expense_request = models.Constraint(
+        "UNIQUE(ngo_active_expense_request_id)",
+        "An expense request can have only one active purchase order.",
+    )
+
+    @api.depends("ngo_expense_request_id", "state")
+    def _compute_ngo_active_expense_request_id(self):
+        for order in self:
+            order.ngo_active_expense_request_id = (
+                order.ngo_expense_request_id if order.state != "cancel" else False
+            )
+
+    @api.model_create_multi
+    def create(self, vals_list):
+        if self.env.context.get("default_ngo_active_expense_request_id"):
+            raise AccessError(self.env._("The active expense link is managed by the system."))
+        if self.env.context.get("default_ngo_expense_request_id"):
+            raise UserError(self.env._("Create the RFQ first, then link it to an expense request."))
+        if any("ngo_active_expense_request_id" in values for values in vals_list):
+            raise AccessError(self.env._("The active expense link is managed by the system."))
+        if any(values.get("ngo_expense_request_id") for values in vals_list):
+            raise UserError(self.env._("Create the RFQ first, then link it to an expense request."))
+        return super().create(vals_list)
+
+    def write(self, vals):
+        if "ngo_active_expense_request_id" in vals:
+            raise AccessError(self.env._("The active expense link is managed by the system."))
+        if "ngo_expense_request_id" in vals:
+            new_request_id = vals["ngo_expense_request_id"]
+            if hasattr(new_request_id, "id"):
+                new_request_id = new_request_id.id
+                vals = {**vals, "ngo_expense_request_id": new_request_id}
+            if new_request_id:
+                self._check_expense_procurement_user()
+            for order in self:
+                if (
+                    order.ngo_expense_request_id
+                    and order.ngo_expense_request_id.id != new_request_id
+                ):
+                    raise UserError(self.env._("An expense purchase-order reference is immutable."))
+
+        if "state" in vals:
+            allowed_linked_states = {"draft", "sent", "to approve", "cancel"}
+            linking_order = vals.get("ngo_expense_request_id")
+            if vals["state"] not in allowed_linked_states and (
+                linking_order or any(self.mapped("ngo_expense_request_id"))
+            ):
+                raise UserError(
+                    self.env._("An expense-linked purchase order requires NGO-26 reservation.")
+                )
+
+        if "ngo_expense_request_id" in vals or vals.get("state"):
+            active_request_ids = []
+            for order in self:
+                request_id = (
+                    vals["ngo_expense_request_id"]
+                    if "ngo_expense_request_id" in vals
+                    else order.ngo_expense_request_id.id
+                )
+                state = vals.get("state", order.state)
+                if request_id and state != "cancel":
+                    active_request_ids.append(request_id)
+            if len(active_request_ids) != len(set(active_request_ids)):
+                raise ValidationError(
+                    self.env._("An expense request can have only one active purchase order.")
+                )
+            for request_id in set(active_request_ids):
+                self._check_no_active_expense_order(request_id)
+
+        try:
+            with self.env.cr.savepoint():
+                result = super().write(vals)
+                if {"ngo_expense_request_id", "partner_id", "company_id"}.intersection(vals):
+                    self._validate_expense_request_links()
+                self.flush_recordset(["ngo_active_expense_request_id"])
+        except IntegrityError as error:
+            self._raise_active_link_integrity_error(error)
+            raise
+        return result
+
+    def unlink(self):
+        if any(self.mapped("ngo_expense_request_id")):
+            raise UserError(
+                self.env._("Purchase orders linked to expense requests must be retained.")
+            )
+        return super().unlink()
+
+    def _check_expense_procurement_user(self):
+        if not self.env.user.has_group(PURCHASE_USER_GROUP):
+            raise AccessError(self.env._("Only Purchase Users may link an expense request."))
+
+    def _check_no_active_expense_order(self, request_id):
+        existing = self.sudo().search(
+            [
+                ("ngo_active_expense_request_id", "=", request_id),
+                ("id", "not in", self.ids),
+            ],
+            limit=1,
+        )
+        if existing:
+            raise ValidationError(
+                self.env._("An expense request can have only one active purchase order.")
+            )
+
+    def _raise_active_link_integrity_error(self, error):
+        if (
+            getattr(getattr(error, "diag", None), "constraint_name", None)
+            == "purchase_order_unique_active_expense_request"
+        ):
+            raise ValidationError(
+                self.env._("An expense request can have only one active purchase order.")
+            ) from error
+
+    def _validate_expense_request_links(self):
+        linked_orders = self.filtered("ngo_expense_request_id")
+        for order in linked_orders:
+            request = order.ngo_expense_request_id.sudo()
+            if request.state != "approved_pending_reservation":
+                raise ValidationError(
+                    self.env._("Only approved-pending-reservation expenses may be linked.")
+                )
+            if order.state not in ("draft", "sent", "to approve"):
+                raise ValidationError(
+                    self.env._("Only unconfirmed RFQs may be linked to an expense request.")
+                )
+            if request.company_id != order.company_id:
+                raise ValidationError(
+                    self.env._("The purchase order and expense request must belong to one company.")
+                )
+            if not request.vendor_id:
+                raise ValidationError(
+                    self.env._("The expense request must have a vendor before procurement.")
+                )
+            if request.vendor_id.commercial_partner_id != order.partner_id.commercial_partner_id:
+                raise ValidationError(
+                    self.env._("The purchase-order vendor must match the expense request vendor.")
+                )
+
+        if not linked_orders:
+            return
+
+        commitments = (
+            self.env["ngo.funding.commitment"]
+            .sudo()
+            .search([("purchase_line_id.order_id", "in", linked_orders.ids)])
+        )
+        commitments_by_order = defaultdict(list)
+        for commitment in commitments:
+            order_id = commitment.purchase_line_id.order_id.id
+            commitments_by_order[order_id].append(commitment)
+
+        for order in linked_orders:
+            request = order.ngo_expense_request_id.sudo()
+            for commitment in commitments_by_order[order.id]:
+                if (
+                    commitment.grant_id != request.grant_id
+                    or commitment.allocation_id.project_id != request.project_id
+                    or (commitment.expense_request_id and commitment.expense_request_id != request)
+                ):
+                    raise ValidationError(
+                        self.env._(
+                            "Existing funding records must match the linked expense request."
+                        )
+                    )

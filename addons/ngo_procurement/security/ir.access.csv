@@ -8,3 +8,4 @@ ngo_release_viewer,NGO release viewer,ngo.funding.release,ngo_projects.group_ngo
 ngo_bill_attribution_company_boundary,NGO attribution company boundary,ngo.funding.bill.attribution,,crud,"[('company_id', 'in', company_ids)]"
 ngo_bill_attribution_funding_boundary,NGO attribution source read boundary,ngo.funding.bill.attribution,,crud,"[('move_line_id', 'access', 'read'), ('budget_line_id', 'access', 'read'), '|', ('commitment_id', '=', False), ('commitment_id', 'access', 'read')]"
 ngo_bill_attribution_approver,NGO attribution approval reader,ngo.funding.bill.attribution,ngo_projects.group_funding_approver,r,
+ngo_expense_request_purchase_user,Purchase user approved expense lookup,ngo.expense.request,purchase.group_purchase_user,r,"[('state', '=', 'approved_pending_reservation')]"

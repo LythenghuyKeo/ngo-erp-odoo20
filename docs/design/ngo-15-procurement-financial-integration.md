@@ -3,7 +3,9 @@
 - Issue: #20 (EPIC-04), priority High
 - Platform: Odoo 20 Community, PostgreSQL
 - Addon: `ngo_procurement`
-- Status: Proposal. Finance decisions (section 13) and implementation checks are still open.
+- Status: Partial implementation. NGO-23 provides approved expense-to-RFQ links; commitment
+  posting, bill attribution, finance decisions (section 13) and the remaining implementation
+  checks are still proposed or open.
 
 ## 1. Goal
 
@@ -16,6 +18,11 @@ Connect approved expense requests, Odoo purchasing, vendor bills and grant budge
 5. The result is safe against double counting, unauthorized access and concurrent edits.
 
 Out of scope: replacing Odoo accounting or building a ledger; event sourcing, repository or Unit of Work layers; reimplementing Odoo purchase approval or payments; historical "as of" reporting (needs separate approval).
+
+NGO-23's implemented source-link boundary is documented in
+[Approved Expense to Purchase Order Link](ngo-23-expense-procurement-link.md). It links an
+approved expense to an existing, unconfirmed RFQ without creating a PO, purchase line, or funding
+commitment.
 
 ## 2. Architecture
 
@@ -175,7 +182,10 @@ Cancellation and amendments:
 
 ## 8. Security and companies
 
-- Purchasers create RFQs through approved request workflows. Expense managers manage requests under existing rules. Accountants keep Odoo's accounting rights. Grant viewers read only projections they may see. Only designated managers approve manual releases.
+- Purchase Users link existing unconfirmed RFQs to eligible approved expense requests under the
+  NGO-23 contract. PO confirmation stays blocked until NGO-26 reservation integration. Expense
+  managers manage requests under existing rules. Accountants keep Odoo's accounting rights. Grant
+  viewers read only projections they may see. Only designated managers approve manual releases.
 - Every entry point checks authorization server-side; hidden buttons are not security.
 - Ordinary users cannot create, write or delete calculated commitments. Elevated writes (`sudo()`) are narrow and justified.
 - Request, grant, allocation, PO, bill and commitment share one legal company, even where standard Odoo allows otherwise. Use ACLs and record rules for access and ORM checks for integrity.
