@@ -49,6 +49,7 @@ allocation amounts in their companies.
 | `requester_id` | Many2one `res.users`, required, readonly, default current user, `copy=False` | Forced to current user; other value gives `AccessError` | `AccessError` |
 | `grant_id` | Many2one `ngo.grant`, required, restrict. Picker: active grants of the user's companies | Allowed | `UserError` |
 | `project_id` | Many2one `project.project`, optional, restrict. Picker: NGO projects with an approved allocation from the grant | Allowed | `UserError` |
+| `vendor_id` | Many2one `res.partner`, optional on Draft, restrict, company-checked. Required before submission; frozen after submission | Allowed | Allowed in Draft |
 | `company_id`, `currency_id` | Related to the grant, stored, readonly | Passing them gives `AccessError` | `UserError` |
 | `category_id` | Many2one `ngo.budget.category`, required, restrict. Picker: active, grant's company | Allowed | Allowed in draft |
 | `amount` | Monetary in `currency_id`, required | Validated | Validated |
@@ -77,6 +78,10 @@ review-stage and history states. Deletion remains restricted to Draft.
 
 NGO-22 adds Grant Approver access only to requests at the Grant Approver stage and to final
 approval history; the role does not expose unrelated drafts or manager-stage requests.
+
+NGO-23 adds Purchase User read access only to `approved_pending_reservation` requests in the
+user's allowed companies so they can link an RFQ. Purchase access does not permit editing the
+expense request.
 
 ### 2.4 Model rules
 

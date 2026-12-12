@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<odoo>
+    <record id="purchase_order_form_expense_request" model="ir.ui.view">
+        <field name="name">purchase.order.form.expense.request</field>
+        <field name="model">purchase.order</field>
+        <field name="inherit_id" ref="purchase.purchase_order_form"/>
+        <field name="arch" type="xml">
+            <xpath expr="//field[@name='partner_id']" position="after">
+                <field
+                    name="ngo_expense_request_id"
+                    groups="purchase.group_purchase_user"
+                    domain="[('state', '=', 'approved_pending_reservation'), ('company_id', '=', company_id)]"
+                    readonly="state in ('purchase', 'cancel')"
+                />
+            </xpath>
+            <xpath expr="//sheet" position="inside">
+                <div
+                    class="alert alert-info"
+                    role="alert"
+                    groups="purchase.group_purchase_user"
+                    invisible="not ngo_expense_request_id"
+                >
+                    An expense-linked purchase order cannot be confirmed until NGO-26 reservation
+                    integration is available.
+                </div>
+            </xpath>
+        </field>
+    </record>
+</odoo>

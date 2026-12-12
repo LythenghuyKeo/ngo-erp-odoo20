@@ -8,6 +8,7 @@
                 <field name="requester_id"/>
                 <field name="grant_id"/>
                 <field name="project_id"/>
+                <field name="vendor_id" optional="show"/>
                 <field name="category_id"/>
                 <field name="amount"/>
                 <field name="expense_date"/>
@@ -85,6 +86,7 @@
                         <field name="requester_id" readonly="1"/>
                         <field name="grant_id" required="1" readonly="state != 'draft'"/>
                         <field name="project_id" readonly="state != 'draft'"/>
+                        <field name="vendor_id" readonly="state != 'draft'"/>
                         <field name="company_id" readonly="1"/>
                         <field name="currency_id" readonly="1"/>
                         <field name="category_id" required="1" readonly="state != 'draft'"/>
