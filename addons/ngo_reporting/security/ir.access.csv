@@ -1,0 +1,4 @@
+id,name,model_id,group_id/id,operation,domain
+access_ngo_grant_budget_overview_wizard_viewer,NGO grant budget overview wizard,ngo.grant.budget.overview.wizard,ngo_projects.group_ngo_project_viewer,crud,
+access_ngo_grant_budget_overview_line_viewer,NGO grant budget overview line,ngo.grant.budget.overview.line,ngo_projects.group_ngo_project_viewer,crud,
+access_ngo_grant_budget_overview_total_viewer,NGO grant budget overview total,ngo.grant.budget.overview.currency.total,ngo_projects.group_ngo_project_viewer,crud,
