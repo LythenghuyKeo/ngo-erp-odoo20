@@ -102,6 +102,7 @@ class FundingCase(BaseFundingCase):
                 "company_id": cls.company_b.id,
             }
         )
+        cls.vendor = cls.env["res.partner"].create({"name": "NGO Expense Test Vendor"})
 
     def _expense(
         self,
@@ -124,6 +125,7 @@ class FundingCase(BaseFundingCase):
             {
                 "grant_id": grant.id,
                 "project_id": project.id if project else False,
+                "vendor_id": self.vendor.id,
                 "category_id": category.id,
                 "amount": amount,
                 "expense_date": expense_date,

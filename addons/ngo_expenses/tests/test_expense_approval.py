@@ -6,6 +6,15 @@ from .common import FundingCase
 
 
 class TestExpenseApproval(FundingCase):
+    def test_expense_when_vendor_missing_at_submission_rejects(self):
+        expense = self._expense(vendor_id=False)
+
+        with self.assertRaisesRegex(ValidationError, "vendor"):
+            expense.with_user(self.requester).action_submit()
+
+        self.assertEqual(expense.state, "draft")
+        self.assertFalse(expense.approval_event_ids)
+
     def test_expense_when_both_stages_approve_records_history_and_pending_reservation(self):
         expense = self._expense()
 
