@@ -92,28 +92,6 @@ in `ngo_dev`. After changing models, XML, security files or the manifest, run `m
 
 `make quality` needs Ruff 0.13.0 (the version CI uses): `python3 -m pip install ruff==0.13.0`.
 
-## Issue prep
-
-Before coding, ask Claude Code: "prep issue <number or link> with odoo-issue-prep". It reads the
-issue and the real code, asks plain-language questions with a worked scenario for each, and
-returns a plan with inline code suggestions and a test plan. It makes no edits.
-
-## Code review
-
-Review every change before merge, in one pass over all changed files (code and docs).
-
-```bash
-python3 scripts/review_precheck.py   # Flag known anti-patterns in changed files (default base: main)
-make quality                         # Lint, format, repo checks, link check
-make test TEST_DB=ngo_test           # Per changed addon; add make test-update for schema changes
-```
-
-Then run the project review skill in Claude Code: ask "review this branch with odoo-code-review".
-It follows [the OCA-style checklist](.claude/skills/odoo-code-review/references/checklist.md):
-server-side authorization, record rules, multi-company, currency, concurrency, upgrade safety,
-tests with non-admin users, and docs. Findings are reported by severity with a verdict, and
-checks that could not run are listed as not run. Use `/security-review` as well when a change
-touches roles, access rights, `sudo()`, controllers or raw SQL.
 
 ## Repository layout
 
