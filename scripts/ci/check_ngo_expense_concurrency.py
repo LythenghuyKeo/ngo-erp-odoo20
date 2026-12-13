@@ -128,6 +128,8 @@ def main(env):
                     worker_env["ngo.project.grant.allocation"].browse(target).read(["state"])
                 elif operation == "change_currency":
                     worker_env["ngo.grant"].browse(target).read(["currency_id"])
+                elif operation == "approve_expense":
+                    worker_env["ngo.expense.request"].browse(target).read(["state"])
                 else:
                     raise RuntimeError(f"Unknown race operation: {operation}")
 
@@ -147,6 +149,8 @@ def main(env):
                 elif operation == "change_currency":
                     grant_row = worker_env["ngo.grant"].browse(target)
                     grant_row.write({"currency_id": alternate_currency_id})
+                elif operation == "approve_expense":
+                    worker_env["ngo.expense.request"].browse(target).action_approve()
 
                 worker_env.flush_all()
                 cr.commit()
@@ -288,6 +292,78 @@ def main(env):
     )
     expenses = env["ngo.expense.request"].search([("grant_id", "=", legacy_grant.id)])
     assert expenses and all(row.currency_id == legacy_grant.currency_id for row in expenses)
+
+    reservation_grant = grant()
+    reservation_project = project()
+    reservation_allocation = allocation(reservation_grant, reservation_project)
+    reservation_allocation.with_user(approver).action_approve()
+    reservation_line = env["ngo.budget.line"].create(
+        {
+            "allocation_id": reservation_allocation.id,
+            "category_id": category.id,
+            "amount": 400,
+        }
+    )
+    reservation_line.with_user(approver).action_approve()
+    expense_manager = new_test_user(
+        env,
+        login=f"race25_manager_{token}",
+        groups="ngo_expenses.group_expense_manager",
+        company_id=company_id,
+        company_ids=[(6, 0, [company_id])],
+    )
+    reservation_request_model = (
+        env["ngo.expense.request"]
+        .with_user(requester)
+        .with_context(allowed_company_ids=[company_id])
+    )
+    reservation_requests = reservation_request_model.create(
+        [
+            {
+                "grant_id": reservation_grant.id,
+                "project_id": reservation_project.id,
+                "category_id": category.id,
+                "amount": 250,
+                "expense_date": "2026-05-15",
+                "description": f"Concurrent reservation {index}",
+                "vendor_id": env["res.partner"]
+                .create({"name": f"NGO25 Reservation Vendor {index}"})
+                .id,
+            }
+            for index in (1, 2)
+        ]
+    )
+    for expense in reservation_requests:
+        expense.with_user(requester).action_submit()
+        expense.with_user(expense_manager).action_approve()
+    env.flush_all()
+    env.cr.commit()
+
+    race(
+        [
+            ("approve_expense", reservation_requests[0].id, grant_manager.id),
+            ("approve_expense", reservation_requests[1].id, grant_manager.id),
+        ]
+    )
+    env.invalidate_all()
+    reservations = (
+        env["ngo.funding.reservation"]
+        .sudo()
+        .search([("expense_request_id", "in", reservation_requests.ids)])
+    )
+    assert len(reservations) == 1, reservations.ids
+    assert reservations.amount == 250, reservations.amount
+    final_states = env["ngo.expense.request"].browse(reservation_requests.ids).mapped("state")
+    assert sorted(final_states) == ["approved_pending_reservation", "pending_grant_approver"], (
+        final_states
+    )
+    availability = (
+        env["ngo.budget.availability"].sudo()._reservation_availability(reservation_line.sudo())
+    )
+    assert (
+        reservation_line.currency_id.compare_amounts(availability[reservation_line.id], 150) == 0
+    ), availability
+    print("NGO25_RESERVATION_RACE_OK: one approval reserved; the overspend retry was rejected")
 
     print("NGO14_CONCURRENCY_OK: all concurrency races preserved invariants")
 

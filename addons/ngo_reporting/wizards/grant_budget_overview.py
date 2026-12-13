@@ -130,7 +130,7 @@ class GrantBudgetOverviewLine(models.TransientModel):
     currency_id = fields.Many2one("res.currency", readonly=True)
     budget = fields.Monetary(string="Approved Budget", currency_field="currency_id", readonly=True)
     open_commitments = fields.Monetary(
-        string="Open Commitments",
+        string="Open Commitments and Reservations",
         currency_field="currency_id",
         readonly=True,
     )
@@ -159,7 +159,7 @@ class GrantBudgetOverviewCurrencyTotal(models.TransientModel):
     currency_id = fields.Many2one("res.currency", readonly=True)
     budget = fields.Monetary(string="Approved Budget", currency_field="currency_id", readonly=True)
     open_commitments = fields.Monetary(
-        string="Open Commitments",
+        string="Open Commitments and Reservations",
         currency_field="currency_id",
         readonly=True,
     )

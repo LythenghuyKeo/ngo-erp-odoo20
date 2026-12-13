@@ -4,7 +4,8 @@ Issue: [#29](https://github.com/LythenghuyKeo/ngo-erp-odoo20/issues/29).
 
 ## Scope
 
-Add a read-only Odoo overview for approved budget lines, open commitments, posted actuals,
+Add a read-only Odoo overview for approved budget lines, open commitments and active reservations,
+posted actuals,
 and available balances. Use the existing `ngo.budget.availability` service as the only
 financial calculator. The report groups detail rows by grant, project, category, and currency,
 and shows totals separately for each currency.

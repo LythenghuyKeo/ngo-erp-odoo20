@@ -146,11 +146,32 @@ class PurchaseOrder(models.Model):
 
     def _validate_expense_request_links(self):
         linked_orders = self.filtered("ngo_expense_request_id")
+        # Purchase users are authorized for the linked requests; reservation rows have
+        # restricted reads, so elevate only to check those exact request IDs.
+        requests = linked_orders.mapped("ngo_expense_request_id").sudo()
+        reservations = (
+            self.env["ngo.funding.reservation"]
+            .sudo()
+            .search([("expense_request_id", "in", requests.ids)])
+        )
+        # Lock the approved allocations so linking serializes with reservation release.
+        allocations = reservations.mapped("budget_line_id.allocation_id")
+        allocations._lock()
+        reservations.invalidate_recordset(["state"])
+        requests.invalidate_recordset(["state"])
+        reservations_by_request = {
+            reservation.expense_request_id.id: reservation for reservation in reservations
+        }
         for order in linked_orders:
             request = order.ngo_expense_request_id.sudo()
-            if request.state != "approved_pending_reservation":
+            reservation = reservations_by_request.get(request.id)
+            if (
+                request.state != "approved_pending_reservation"
+                or not reservation
+                or reservation.state != "reserved"
+            ):
                 raise ValidationError(
-                    self.env._("Only approved-pending-reservation expenses may be linked.")
+                    self.env._("Only expenses with an active reservation may be linked.")
                 )
             if order.state not in ("draft", "sent", "to approve"):
                 raise ValidationError(

@@ -17,8 +17,9 @@ Limits to know:
 
 - Allocations are funding ceilings, not cash balances or spending authority.
 - NGO projects stay in Draft. Project activation is not built yet.
-- Budget availability is read-only. Fully approved expenses remain pending reservation integration
-  and are not authorization to spend. Currency conversion is still pending.
+- Budget availability is read-only. Final expense approval atomically reserves an approved
+  project/category budget line, but does not authorize spending until procurement integration.
+  Final approval requires a project. Currency conversion is still pending.
 - The grant budget overview shows the current snapshot only; it does not reconstruct historical
   balances or combine totals across currencies.
 - Linked purchase orders remain unconfirmed until NGO-26 reservation integration.
@@ -91,6 +92,29 @@ in `ngo_dev`. After changing models, XML, security files or the manifest, run `m
 
 `make quality` needs Ruff 0.13.0 (the version CI uses): `python3 -m pip install ruff==0.13.0`.
 
+## Issue prep
+
+Before coding, ask Claude Code: "prep issue <number or link> with odoo-issue-prep". It reads the
+issue and the real code, asks plain-language questions with a worked scenario for each, and
+returns a plan with inline code suggestions and a test plan. It makes no edits.
+
+## Code review
+
+Review every change before merge, in one pass over all changed files (code and docs).
+
+```bash
+python3 scripts/review_precheck.py   # Flag known anti-patterns in changed files (default base: main)
+make quality                         # Lint, format, repo checks, link check
+make test TEST_DB=ngo_test           # Per changed addon; add make test-update for schema changes
+```
+
+Then run the project review skill in Claude Code: ask "review this branch with odoo-code-review".
+It follows [the OCA-style checklist](.claude/skills/odoo-code-review/references/checklist.md):
+server-side authorization, record rules, multi-company, currency, concurrency, upgrade safety,
+tests with non-admin users, and docs. Findings are reported by severity with a verdict, and
+checks that could not run are listed as not run. Use `/security-review` as well when a change
+touches roles, access rights, `sudo()`, controllers or raw SQL.
+
 ## Repository layout
 
 ```text
@@ -99,7 +123,8 @@ docker/              Container entrypoint
 docs/architecture.md Architecture and roadmap
 docs/design/         Feature designs and contracts
 docs/adr/            Decision records
-scripts/             Repository checks (scripts/ci/ holds CI-only checks)
+scripts/             Repository and review checks (scripts/ci/ holds CI-only checks)
+.claude/skills/      Project agent skills (odoo-issue-prep, odoo-code-review)
 .github/workflows/   CI and image publishing
 ```
 
