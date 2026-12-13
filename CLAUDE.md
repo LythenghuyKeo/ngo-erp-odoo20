@@ -19,8 +19,10 @@ There is no `.claude/agents/` catalog in this repository. Use the built-in agent
 
 ## Final review
 
-Run the mandatory final review once, with the `/code-review` skill or a single `general-purpose`
-reviewer agent over every changed file (code and docs), then fix its findings:
+Run the mandatory final review once, with the project `odoo-code-review` skill
+([.claude/skills/odoo-code-review/SKILL.md](.claude/skills/odoo-code-review/SKILL.md), OCA-style
+checklist plus `python3 scripts/review_precheck.py`), the `/code-review` skill or a single
+`general-purpose` reviewer agent over every changed file (code and docs), then fix its findings:
 
 ```markdown
 ## Agents Assign (Final Review)

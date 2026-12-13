@@ -19,9 +19,9 @@ not erase historic approval columns. Use a backup for a full database rollback.
 
 ## Later slices
 
-The planned read-only calculation uses approved, evidenced budget lines and
-groups totals by currency. Open commitment excludes final closures. Availability
-equals budget minus posted actuals minus open commitments and can be negative.
+The read-only calculation uses approved, evidenced budget lines and groups totals by currency.
+Open exposure includes active expense reservations and commitments, excluding final closures.
+Availability equals budget minus posted actuals minus open exposure and can be negative.
 See the [financial reporting contract](ngo-16-financial-reporting-contract.md)
 and [stage expectations](../examples/ngo-20-stage-expectations.csv).
 
@@ -55,8 +55,7 @@ legacy projection balances before upgrading outside a disposable database.
 ### Read-only service
 
 NGO Project Viewers call `ngo.budget.availability.get_availability` for
-their active company. Optional grant, project and budget line ID lists
-intersect the result. Every budget is selected under the caller's rights.
-Procurement groups open commitments and posted actual amounts for those
-selected budget IDs only. Line and available totals can be negative.
-The service groups totals by currency and writes no records.
+their active company. optional grant, project, category and budget line ID lists intersect the result. Every budget is
+selected under the caller's rights. Procurement and expense reservation extensions aggregate open
+exposure and posted actual amounts only for those selected budget IDs. Line and available totals
+can be negative. The service groups totals by currency and writes no records.

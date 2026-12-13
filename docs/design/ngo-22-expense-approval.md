@@ -13,19 +13,21 @@ Expense requests use these states:
 | `draft` | Requester may edit and submit the request |
 | `pending_manager` | Waiting for an Expense Manager |
 | `pending_grant_approver` | Waiting for a Grant Approver after manager approval |
-| `approved_pending_reservation` | Both approval stages passed; spending is not authorized until NGO-26 reserves funding |
+| `approved_pending_reservation` | Both approval stages passed and an atomic budget reservation is held; spending is not authorized until procurement integration |
+| `reservation_released` | A Funding Approver released the reservation; this request is terminal and cannot enter procurement |
 | `rejected` | Terminal rejection |
 
 The requester submits their own draft. An Expense Manager may approve, reject, or return a
 request at the manager stage. Approval routes it to a Grant Approver. A Grant Approver may approve,
-reject, or return it at the final review stage. Approval at that stage ends in
-`approved_pending_reservation`, not permission to spend.
+reject, or return it at the final review stage. Final approval requires a project with exactly one
+matching approved grant/project/category budget line. Approval and the reservation are atomic;
+the resulting `approved_pending_reservation` state is not permission to spend.
 
 The requester cannot decide their own request. The Grant Approver must also differ from the
 Expense Manager who approved the first stage. Roles are group-based and existing company access rules remain in force; there is no per-user
 approver assignment. Grant Approvers can read only requests awaiting their stage, completed
-approval-pending-reservation requests, or rejected requests, not unrelated drafts or manager-stage
-requests.
+approval-pending-reservation or reservation-released requests, or rejected requests, not unrelated
+drafts or manager-stage requests.
 
 Reject and return decisions require a non-blank reason. Return takes the request back to an
 editable Draft, preserving prior decisions so it can be amended and resubmitted. Reject is
@@ -50,13 +52,18 @@ Requesters can read their own history. Expense Managers can read all history in 
 companies; Grant Approvers can read history for requests they can access. History cannot be
 created, edited, or deleted through RPC;
 only the server-side request workflow appends events.
+Reservation release is audited on the retained reservation through its actor, timestamp, and
+reason fields.
 
 ## Reservation boundary
 
-This workflow does not reserve funds, change budget availability, or authorize spending. NGO-26
-must integrate an atomic reservation before `approved_pending_reservation` can become an effective
-spending authorization. NGO-23 may link an approved-pending-reservation request to an unconfirmed
-RFQ, but blocks PO confirmation until reservation integration is available
+Final approval creates a retained reservation and reduces available budget atomically. Funding
+Approvers may release a reservation with a reason when no active RFQ is linked; release is
+terminal and moves the request to `reservation_released`. Reservation creation does not authorize
+spending. NGO-26 must integrate the reservation with procurement before
+`approved_pending_reservation` can become an effective spending authorization. NGO-23 may link an
+approved-pending-reservation request to an unconfirmed RFQ, but blocks PO confirmation until that
+integration is available
 ([NGO-23 contract](ngo-23-expense-procurement-link.md)).
 
 ## Upgrade and rollback

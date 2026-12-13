@@ -78,7 +78,7 @@
                     <field
                         name="state"
                         widget="statusbar"
-                        statusbar_visible="draft,pending_manager,pending_grant_approver,approved_pending_reservation,rejected"
+                        statusbar_visible="draft,pending_manager,pending_grant_approver,approved_pending_reservation,reservation_released,rejected"
                     />
                 </header>
                 <sheet>

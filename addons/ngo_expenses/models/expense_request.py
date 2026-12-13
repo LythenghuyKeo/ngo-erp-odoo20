@@ -78,6 +78,7 @@ class ExpenseRequest(models.Model):
             ("pending_manager", "Pending Expense Manager"),
             ("pending_grant_approver", "Pending Grant Approver"),
             ("approved_pending_reservation", "Approved Pending Reservation"),
+            ("reservation_released", "Reservation Released"),
             ("rejected", "Rejected"),
         ],
         required=True,
@@ -200,6 +201,7 @@ class ExpenseRequest(models.Model):
         self._lock_approval_funding()
         self.invalidate_recordset(["state", "requester_id", "review_reason"])
         transitions = []
+        reservations = self.browse()
         for request in self:
             stage = request._approval_stage()
             target = (
@@ -208,6 +210,8 @@ class ExpenseRequest(models.Model):
                 else "approved_pending_reservation"
             )
             request._check_stage_reviewer(stage)
+            if stage == "grant_approver" and not request.project_id:
+                raise ValidationError(_("Select a project before final expense approval."))
             # Grant Approvers need workflow rights, not broad project-read access.
             request.sudo()._validate_links(check_category_active=False)
             decision_reason = (
@@ -216,7 +220,20 @@ class ExpenseRequest(models.Model):
                 else self._normalize_optional_reason(request.review_reason)
             )
             transitions.append((request, target, stage, "approved", decision_reason))
-        return self._record_transitions(transitions)
+            if target == "approved_pending_reservation":
+                reservations |= request
+        with self.env.cr.savepoint():
+            self._record_transitions(transitions)
+            self.env["ngo.funding.reservation"]._reserve_for_requests(reservations)
+        return True
+
+    def _mark_reservation_released(self):
+        self.ensure_one()
+        self.invalidate_recordset(["state"])
+        if self.state != "approved_pending_reservation":
+            raise UserError(_("Only actively reserved expenses can be released."))
+        # The authorized reservation workflow owns this terminal state transition.
+        return super(ExpenseRequest, self.sudo()).write({"state": "reservation_released"})
 
     def action_reject(self, reason=None):
         return self._decide_with_reason("rejected", "rejected", reason)

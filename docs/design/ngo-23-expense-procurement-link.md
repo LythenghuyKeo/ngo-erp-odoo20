@@ -22,8 +22,10 @@ not create or update commitments.
 
 ## Eligibility and lifecycle
 
-Only a request in `approved_pending_reservation` can be linked. The link is permitted only while
-the purchase order is an unconfirmed RFQ (`draft`, `sent`, or `to approve`).
+Only a request in `approved_pending_reservation` with an active reservation can be linked. The
+link is permitted only while the purchase order is an unconfirmed RFQ (`draft`, `sent`, or
+`to approve`). An active RFQ must be cancelled before the reservation can be released. After
+release, the request moves to `reservation_released` and cannot be linked to a replacement RFQ.
 
 A request may have one active purchase order. Cancelled purchase orders retain their source
 reference and no longer count as active, so a replacement RFQ can be linked. A stored, unique
@@ -36,9 +38,9 @@ confirmation actions and direct ORM state writes must respect this boundary.
 ## Authorization and company boundary
 
 Only Odoo Purchase Users may link a request. They may read only expense requests in
-`approved_pending_reservation` and in their allowed companies. The server validates eligibility,
-vendor, company, existing funding references, and active-link uniqueness; view domains are only
-an aid to selection.
+`approved_pending_reservation` and in their allowed companies. The server validates request state,
+active reservation, vendor, company, existing funding references, and active-link uniqueness;
+view domains are only an aid to selection.
 
 The purchase order's source reference cannot be changed or cleared after assignment. Company
 consistency is enforced on the relation and revalidated when the linked order's vendor or company
