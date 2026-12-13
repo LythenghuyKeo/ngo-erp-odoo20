@@ -134,6 +134,24 @@ class FundingCase(BaseFundingCase):
             }
         )
 
+    def _approved_budget_line(self, grant, project, amount=100, category=None, approver=None):
+        allocation = self._allocation(grant=grant, project=project, amount=amount)
+        approver = approver or self.approver
+        allocation.with_user(approver).with_context(
+            allowed_company_ids=[project.company_id.id]
+        ).action_approve()
+        line = self.env["ngo.budget.line"].create(
+            {
+                "allocation_id": allocation.id,
+                "category_id": (category or self.category_a).id,
+                "amount": amount,
+            }
+        )
+        line.with_user(approver).with_context(
+            allowed_company_ids=[project.company_id.id]
+        ).action_approve()
+        return line
+
     def _legacy_grant(self, company=None, **overrides):
         """Create a grant with legacy_approval set (for identity/period guard tests)."""
         company = company or self.company_a

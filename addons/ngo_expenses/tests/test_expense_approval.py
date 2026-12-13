@@ -6,6 +6,15 @@ from .common import FundingCase
 
 
 class TestExpenseApproval(FundingCase):
+    def _pending_final_approval(self, amount=50, manager=None, manager_reason=None):
+        grant = self._grant(agreement_reference="NGO25-APPROVAL")
+        project = self._project(code="NGO25-APPROVAL")
+        self._approved_budget_line(grant, project)
+        expense = self._expense(grant=grant, project=project, amount=amount)
+        expense.with_user(self.requester).action_submit()
+        expense.with_user(manager or self.expense_manager).action_approve(manager_reason)
+        return expense
+
     def test_expense_when_vendor_missing_at_submission_rejects(self):
         expense = self._expense(vendor_id=False)
 
@@ -16,13 +25,16 @@ class TestExpenseApproval(FundingCase):
         self.assertFalse(expense.approval_event_ids)
 
     def test_expense_when_both_stages_approve_records_history_and_pending_reservation(self):
-        expense = self._expense()
-
-        expense.with_user(self.requester).action_submit()
-        expense.with_user(self.expense_manager).action_approve("Manager review complete")
+        expense = self._pending_final_approval(manager_reason="Manager review complete")
         expense.with_user(self.expense_grant_approver).action_approve()
 
         self.assertEqual(expense.state, "approved_pending_reservation")
+        reservation = self.env["ngo.funding.reservation"].search(
+            [("expense_request_id", "=", expense.id)]
+        )
+        self.assertEqual(len(reservation), 1)
+        self.assertEqual(reservation.amount, expense.amount)
+        self.assertEqual(reservation.reserved_by, self.expense_grant_approver)
         self.assertEqual(
             expense.approval_event_ids.mapped("outcome"),
             ["submitted", "approved", "approved"],
@@ -74,9 +86,9 @@ class TestExpenseApproval(FundingCase):
             self.assertEqual(len(expense.approval_event_ids), 2)
 
     def test_expense_when_returned_request_is_resubmitted_uses_current_manager(self):
-        expense = self._expense()
-        expense.with_user(self.requester).action_submit()
-        expense.with_user(self.expense_manager_grant_approver).action_approve()
+        expense = self._pending_final_approval(
+            manager=self.expense_manager_grant_approver,
+        )
         expense.with_user(self.requester_grant_approver).action_return("Please amend the estimate")
 
         self.assertEqual(expense.state, "draft")
@@ -95,6 +107,26 @@ class TestExpenseApproval(FundingCase):
         self.assertEqual(len(expense.approval_event_ids), 6)
         self.assertEqual(
             expense.approval_event_ids[-1].actor_id, self.expense_manager_grant_approver
+        )
+        self.assertEqual(
+            self.env["ngo.funding.reservation"].search_count(
+                [("expense_request_id", "=", expense.id)]
+            ),
+            1,
+        )
+
+    def test_expense_when_final_approval_has_no_project_rejects_without_partial_decision(self):
+        expense = self._expense()
+        expense.with_user(self.requester).action_submit()
+        expense.with_user(self.expense_manager).action_approve()
+
+        with self.assertRaisesRegex(ValidationError, "project"):
+            expense.with_user(self.expense_grant_approver).action_approve()
+
+        self.assertEqual(expense.state, "pending_grant_approver")
+        self.assertEqual(len(expense.approval_event_ids), 2)
+        self.assertFalse(
+            self.env["ngo.funding.reservation"].search([("expense_request_id", "=", expense.id)])
         )
 
     def test_expense_when_rejection_or_return_lacks_reason_rejects(self):
@@ -156,7 +188,12 @@ class TestExpenseApproval(FundingCase):
     def test_expense_when_workflow_state_or_history_is_injected_rejects(self):
         expense = self._expense()
 
-        for state in ("pending_manager", "pending_grant_approver", "approved_pending_reservation"):
+        for state in (
+            "pending_manager",
+            "pending_grant_approver",
+            "approved_pending_reservation",
+            "reservation_released",
+        ):
             with self.subTest(state=state), self.assertRaises(UserError):
                 expense.write({"state": state})
 
