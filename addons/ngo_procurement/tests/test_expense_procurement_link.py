@@ -7,6 +7,7 @@ class TestExpenseProcurementLink(FundingCase):
     @classmethod
     def setUpClass(cls):
         super().setUpClass()
+        cls.auto_project_sequence = 0
         cls.purchase_user = new_test_user(
             cls.env,
             login="ngo23_purchase_user",
@@ -46,15 +47,23 @@ class TestExpenseProcurementLink(FundingCase):
     def _approved_expense(self, company=None, project=None, grant=None, vendor=None):
         company = company or self.company_a
         grant = grant or self._grant(company=company)
-        if project:
-            allocation = self._allocation(grant=grant, project=project)
-            approver = self.approver if company == self.company_a else self.funding_approver_b
-            allocation.with_user(approver).with_context(
-                allowed_company_ids=[company.id]
-            ).action_approve()
+        if not project:
+            self.__class__.auto_project_sequence += 1
+            project = self._project(
+                code=f"NGO23-AUTO-{self.__class__.auto_project_sequence}",
+                company=company,
+            )
 
         requester = self.requester if company == self.company_a else self.requester_b
         category = self.category_a if company == self.company_a else self.category_b
+        approver = self.approver if company == self.company_a else self.funding_approver_b
+        self._approved_budget_line(
+            grant,
+            project,
+            amount=100,
+            category=category,
+            approver=approver,
+        )
         request = self._expense(
             grant=grant,
             project=project,
@@ -243,6 +252,35 @@ class TestExpenseProcurementLink(FundingCase):
 
         self.assertEqual(first.ngo_active_expense_request_id, request)
         self.assertFalse(second.ngo_expense_request_id)
+
+    def test_purchase_order_when_request_reservation_was_released_rejects(self):
+        request = self._approved_expense()
+        reservation = self.env["ngo.funding.reservation"].search(
+            [("expense_request_id", "=", request.id)]
+        )
+        reservation.with_user(self.approver).action_release("Request withdrawn")
+        order = self._purchase_order()
+
+        with self.assertRaisesRegex(ValidationError, "active reservation"):
+            order.write({"ngo_expense_request_id": request.id})
+
+        self.assertEqual(request.state, "reservation_released")
+        self.assertFalse(order.ngo_expense_request_id)
+
+    def test_funding_approver_when_active_rfq_exists_release_is_denied(self):
+        request = self._approved_expense()
+        order = self._purchase_order()
+        order.write({"ngo_expense_request_id": request.id})
+        reservation = self.env["ngo.funding.reservation"].search(
+            [("expense_request_id", "=", request.id)]
+        )
+
+        with self.assertRaisesRegex(UserError, "Cancel the active RFQ"):
+            reservation.with_user(self.approver).action_release("Request withdrawn")
+
+        self.assertEqual(reservation.state, "reserved")
+        self.assertEqual(request.state, "approved_pending_reservation")
+        self.assertEqual(order.ngo_expense_request_id, request)
 
     def test_purchase_order_when_cancelled_link_is_replaced_retains_history(self):
         request = self._approved_expense()

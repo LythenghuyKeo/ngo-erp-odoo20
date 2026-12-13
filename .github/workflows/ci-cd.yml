@@ -77,7 +77,7 @@ jobs:
           docker compose -f compose.yaml run --rm -T odoo \
             odoo shell -d ngo_test_ngo11_fresh --no-http --stop-after-init \
             < scripts/ci/check_ngo_project_concurrency.py
-      - name: Verify expense request concurrency races
+      - name: Verify expense request and reservation concurrency races
         run: |
           docker compose -f compose.yaml run --rm -T odoo \
             odoo shell -d ngo_test_ngo11_fresh --no-http --stop-after-init \

@@ -7,8 +7,8 @@
             <form string="Grant Budget Overview">
                 <sheet>
                     <div class="alert alert-info" role="status">
-                        Read-only overview of approved budgets, open commitments, posted actuals,
-                        and available balances for the active company.
+                        Read-only overview of approved budgets, open commitments and reservations,
+                        posted actuals, and available balances for the active company.
                     </div>
                     <group>
                         <group string="Filters">

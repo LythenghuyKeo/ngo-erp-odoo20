@@ -35,6 +35,10 @@ class NgoBudgetAvailability(models.AbstractModel):
                 domain.append((field, "in", list(ids)))
 
         lines = self.env["ngo.budget.line"].search_fetch(domain, ["amount", "currency_id"])
+        return self._availability_for_lines(lines)
+
+    @api.model
+    def _availability_for_lines(self, lines):
         if not lines:
             return {"lines": {}, "totals": {}}
         open_by_line, actual_by_line = self._open_by_line(lines), self._actual_by_line(lines)
@@ -59,6 +63,24 @@ class NgoBudgetAvailability(models.AbstractModel):
             for measure in amounts:
                 amounts[measure] = currency.round(amounts[measure])
         return result
+
+    @api.model
+    def _reservation_availability(self, lines):
+        if not self.env.su:
+            raise AccessError(self.env._("Reservation availability is an internal workflow check."))
+        user_companies = self.env.user.company_ids
+        if any(line.company_id not in user_companies for line in lines):
+            raise AccessError(self.env._("The budget line is outside your allowed companies."))
+        if any(
+            line.state != "approved"
+            or not line.approved_by
+            or not line.approved_on
+            or line.allocation_id.state != "approved"
+            for line in lines
+        ):
+            raise ValidationError(self.env._("Only approved budget lines can be reserved."))
+        result = self._availability_for_lines(lines)
+        return {line_id: values["available"] for line_id, values in result["lines"].items()}
 
     @api.model
     def _open_by_line(self, lines):
