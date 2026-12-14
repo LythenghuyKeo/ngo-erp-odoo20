@@ -391,6 +391,18 @@ class TestExpenseProcurementLink(FundingCase):
         self.assertEqual(self._reservation(request).state, "reserved")
         self.assertEqual(request.state, "approved_pending_reservation")
 
+    def test_purchase_order_when_confirmed_line_is_raised_over_reservation_rejects(self):
+        request = self._approved_expense()
+        order = self._linked_order(request, price_unit=50)
+        self._as(order, self.purchase_user).button_confirm()
+
+        with self.assertRaisesRegex(ValidationError, "exceeds the reserved amount"):
+            order.order_line.write({"price_unit": 60})
+        with self.assertRaisesRegex(ValidationError, "exceeds the reserved amount"):
+            self._purchase_line(order, price_unit=1)
+
+        self.assertEqual(order.amount_total, 50)
+
     def test_purchase_order_when_confirmed_then_cancelled_allows_replacement_rfq(self):
         request = self._approved_expense()
         order = self._linked_order(request, price_unit=50)

@@ -150,6 +150,13 @@ class PurchaseOrder(models.Model):
                 self.env._("An expense request can have only one active purchase order.")
             ) from error
 
+    @api.constrains("amount_total", "currency_id", "ngo_expense_request_id", "state")
+    def _check_confirmed_order_within_reservation(self):
+        """Keep a confirmed order inside its reservation when lines or currency change later."""
+        self.filtered(
+            lambda order: order.ngo_expense_request_id and order.state in ("purchase", "done")
+        )._check_expense_confirmation()
+
     def _check_expense_confirmation(self):
         """Require an active reservation that covers the whole order before confirmation."""
         if not self:
