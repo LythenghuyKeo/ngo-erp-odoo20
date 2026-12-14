@@ -12,3 +12,11 @@ class ExpenseRequest(models.Model):
         copy=False,
         groups="purchase.group_purchase_user",
     )
+    ngo_commitment_ids = fields.One2many(
+        "ngo.funding.commitment",
+        "expense_request_id",
+        string="Funding Commitments",
+        readonly=True,
+        copy=False,
+        groups="ngo_projects.group_ngo_project_viewer",
+    )
