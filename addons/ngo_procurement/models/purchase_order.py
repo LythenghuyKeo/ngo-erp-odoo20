@@ -74,13 +74,19 @@ class PurchaseOrder(models.Model):
 
         if "state" in vals:
             allowed_linked_states = {"draft", "sent", "to approve", "cancel"}
+            confirming = vals["state"] in ("purchase", "done")
             linking_order = vals.get("ngo_expense_request_id")
-            if vals["state"] not in allowed_linked_states and (
-                linking_order or any(self.mapped("ngo_expense_request_id"))
+            if (
+                vals["state"] not in allowed_linked_states
+                and not confirming
+                and (linking_order or any(self.mapped("ngo_expense_request_id")))
             ):
                 raise UserError(
-                    self.env._("An expense-linked purchase order requires NGO-26 reservation.")
+                    self.env._("An expense-linked purchase order cannot enter this state.")
                 )
+            if confirming:
+                # Native confirmation, approval and direct RPC writes all reach this check.
+                self.filtered("ngo_expense_request_id")._check_expense_confirmation()
 
         if "ngo_expense_request_id" in vals or vals.get("state"):
             active_request_ids = []
@@ -143,6 +149,45 @@ class PurchaseOrder(models.Model):
             raise ValidationError(
                 self.env._("An expense request can have only one active purchase order.")
             ) from error
+
+    def _check_expense_confirmation(self):
+        """Require an active reservation that covers the whole order before confirmation."""
+        if not self:
+            return
+        # Purchase users cannot read reservations; elevate only to read these exact requests.
+        # sudo: read only the linked requests' own state, not their other records.
+        requests = self.mapped("ngo_expense_request_id").sudo()
+        reservations = (
+            self.env["ngo.funding.reservation"]
+            .sudo()  # sudo: restricted model, search limited to these request IDs
+            .search([("expense_request_id", "in", requests.ids)])
+        )
+        # Same allocation lock as reservation release, so confirm and release serialize.
+        reservations.mapped("budget_line_id.allocation_id")._lock()
+        reservations.invalidate_recordset(["state"])
+        requests.invalidate_recordset(["state"])
+        reservations_by_request = {
+            reservation.expense_request_id.id: reservation for reservation in reservations
+        }
+        for order in self:
+            request = order.ngo_expense_request_id.sudo()  # sudo: same linked request as above
+            reservation = reservations_by_request.get(request.id)
+            if (
+                request.state != "approved_pending_reservation"
+                or not reservation
+                or reservation.state != "reserved"
+            ):
+                raise ValidationError(
+                    self.env._("Confirmation requires an active expense reservation.")
+                )
+            if order.currency_id != reservation.currency_id:
+                raise ValidationError(
+                    self.env._("The purchase order currency must match the reservation currency.")
+                )
+            if reservation.currency_id.compare_amounts(order.amount_total, reservation.amount) > 0:
+                raise ValidationError(
+                    self.env._("The purchase order total exceeds the reserved amount.")
+                )
 
     def _validate_expense_request_links(self):
         linked_orders = self.filtered("ngo_expense_request_id")
