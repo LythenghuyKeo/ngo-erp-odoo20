@@ -153,9 +153,11 @@ class PurchaseOrder(models.Model):
     @api.constrains("amount_total", "currency_id", "ngo_expense_request_id", "state")
     def _check_confirmed_order_within_reservation(self):
         """Keep a confirmed order inside its reservation when lines or currency change later."""
-        self.filtered(
+        # sudo: the link field is Purchase User only; read it to decide whether to check.
+        linked = self.sudo().filtered(
             lambda order: order.ngo_expense_request_id and order.state in ("purchase", "done")
-        )._check_expense_confirmation()
+        )
+        self.browse(linked.ids)._check_expense_confirmation()
 
     def _check_expense_confirmation(self):
         """Require an active reservation that covers the whole order before confirmation."""
