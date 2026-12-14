@@ -180,6 +180,12 @@ class PurchaseOrder(models.Model):
         reservations_by_request = {
             reservation.expense_request_id.id: reservation for reservation in reservations
         }
+        # sudo: read only billed totals of commitments for these exact requests.
+        commitments = (
+            self.env["ngo.funding.commitment"]
+            .sudo()
+            .search([("expense_request_id", "in", requests.ids)])
+        )
         for order in self:
             request = order.ngo_expense_request_id.sudo()  # sudo: same linked request as above
             reservation = reservations_by_request.get(request.id)
@@ -195,9 +201,25 @@ class PurchaseOrder(models.Model):
                 raise ValidationError(
                     self.env._("The purchase order currency must match the reservation currency.")
                 )
-            if reservation.currency_id.compare_amounts(order.amount_total, reservation.amount) > 0:
+            # Amounts already billed against earlier orders of this request were spent
+            # from the same reservation, so a replacement order may only use the rest.
+            earlier_billed = sum(
+                commitment.billed_amount
+                for commitment in commitments
+                if commitment.expense_request_id == request
+                and commitment.purchase_line_id.order_id != order
+            )
+            if (
+                reservation.currency_id.compare_amounts(
+                    order.amount_total + earlier_billed, reservation.amount
+                )
+                > 0
+            ):
                 raise ValidationError(
-                    self.env._("The purchase order total exceeds the reserved amount.")
+                    self.env._(
+                        "The purchase order total exceeds the reserved amount, "
+                        "including amounts already billed on earlier orders."
+                    )
                 )
 
     def _sync_ngo_commitments(self):
