@@ -44,10 +44,11 @@ def changed_files(base: str) -> list[pathlib.Path]:
 
 
 def _has_justification(lines: list[str], index: int) -> bool:
-    """A sudo() is justified by a comment on its own line or on the line right above."""
+    """A sudo() is justified by a comment on its line or a sudo comment right above."""
     if re.search(r"\.sudo\(\).*#\s*\S", lines[index]):
         return True
-    return index > 0 and lines[index - 1].strip().startswith("#")
+    previous = lines[index - 1].strip() if index > 0 else ""
+    return previous.startswith("#") and "sudo" in previous.lower()
 
 
 def scan(path: pathlib.Path) -> list[str]:

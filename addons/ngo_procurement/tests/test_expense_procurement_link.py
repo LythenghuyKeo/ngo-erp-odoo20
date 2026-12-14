@@ -368,7 +368,7 @@ class TestExpenseProcurementLink(FundingCase):
         request = self._approved_expense()
         order = self._linked_order(request, price_unit=10)
         reservation = self._reservation(request)
-        # Simulate a reservation lost after linking; only the workflow can do this for real.
+        # Raw SQL on purpose: no workflow releases a reservation while an order is linked.
         self.env.cr.execute(
             "UPDATE ngo_funding_reservation SET state = 'released' WHERE id = %s",
             [reservation.id],
