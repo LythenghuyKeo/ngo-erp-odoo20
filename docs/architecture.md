@@ -137,6 +137,8 @@ as successful ones.
 3. Keep pull requests small, with tests and a rollback plan.
 4. Do not change existing behavior by accident.
 5. Budget allocation and approval must be atomic and tested for concurrency.
+   Procurement and commitment races are covered in
+   [NGO-28](design/ngo-28-financial-concurrency-tests.md) (proposed).
 6. Record who requested, approved, rejected and changed each financial action.
 7. Review data models before building, especially donor identity, currencies, budgets and
    approval authority.
