@@ -284,9 +284,11 @@ def main(env):
                 worker_env.flush_all()
                 cr.commit()
                 return "committed"
-            except IntegrityError:
+            except IntegrityError as exc:
                 cr.rollback()
-                return "rejected"  # a database backstop (UNIQUE) stopped the loser
+                if exc.pgcode != "23505":  # only a UNIQUE backstop counts as a rejection
+                    raise
+                return "rejected"
             except DatabaseError as exc:
                 cr.rollback()
                 if exc.pgcode == "40001":
@@ -483,7 +485,7 @@ def main(env):
     )
     commitment = commitments_of(order)
     assert currency.compare_amounts(commitment.open_amount, 0) >= 0, commitment.open_amount
-    row = assert_books_reconcile(line)
+    assert_books_reconcile(line)
     assert_no_orphans()
     done("release_commitment/attribute_bill", outcomes, retries)
 

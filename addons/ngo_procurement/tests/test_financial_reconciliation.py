@@ -10,7 +10,8 @@ class TestFinancialReconciliation(AccountTestInvoicingCommon, FundingCase):
     """NGO-28: each financial event moves the budget once, and the figures reconcile.
 
     Every step asserts the (open, actual, available) triple against a USD 100 budget line, so a
-    double count shows up as a wrong number at the step that caused it.
+    double count shows up as a wrong number at the step that caused it. The end of each scenario
+    also compares the aggregate with independent sums of the stored rows.
     """
 
     @classmethod
@@ -115,10 +116,23 @@ class TestFinancialReconciliation(AccountTestInvoicingCommon, FundingCase):
             commitment_id=commitment.id,
         )
 
-    def _total(self, request):
-        """Open plus actual plus available must always equal the approved line amount."""
+    def _assert_reconciled(self, request):
+        """Compare the aggregate figures with independent sums of the stored rows."""
+        line = self._reservation(request).budget_line_id
         open_amount, actual, available = self._figures(request)
-        return open_amount + actual + available
+        reservations = self.env["ngo.funding.reservation"].search(
+            [("budget_line_id", "=", line.id)]
+        )
+        commitments = self.env["ngo.funding.commitment"].search([("budget_line_id", "=", line.id)])
+        attributions = self.env["ngo.funding.bill.attribution"].search(
+            [("budget_line_id", "=", line.id)]
+        )
+        self.assertEqual(
+            open_amount,
+            sum(reservations.mapped("open_amount")) + sum(commitments.mapped("open_amount")),
+        )
+        self.assertEqual(actual, sum(attributions.mapped("amount")))
+        self.assertGreaterEqual(available, 0)
 
     def test_ledger_when_event_sequence_runs_reconciles_at_every_step(self):
         request = self._approved_expense()
@@ -134,7 +148,7 @@ class TestFinancialReconciliation(AccountTestInvoicingCommon, FundingCase):
         self._attribute_bill(order, 20)
         self.assertEqual(self._figures(request), (30, 20, 50), "billing moves open to actual once")
 
-        self.assertEqual(self._total(request), 100, "the three figures add up to the line")
+        self._assert_reconciled(request)
 
     def test_ledger_when_replacement_after_partial_billing_reconciles(self):
         request = self._approved_expense()
@@ -149,7 +163,7 @@ class TestFinancialReconciliation(AccountTestInvoicingCommon, FundingCase):
         self._as(replacement, self.purchase_user).button_confirm()
 
         self.assertEqual(self._figures(request), (30, 20, 50))
-        self.assertEqual(self._total(request), 100)
+        self._assert_reconciled(request)
 
     def test_confirm_when_order_equals_reservation_succeeds_and_one_cent_over_is_rejected(self):
         request = self._approved_expense()
