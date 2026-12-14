@@ -19,7 +19,7 @@ class NgoBudgetAvailability(models.AbstractModel):
                     ("state", "=", "reserved"),
                 ],
                 groupby=["budget_line_id"],
-                aggregates=["amount:sum"],
+                aggregates=["open_amount:sum"],
             )
         )
         for line, amount in rows:

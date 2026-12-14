@@ -12,7 +12,7 @@ finance tracking, and donor reporting. Not all of it is built.
 | Grants | `ngo_grants` | Donors, grants, approval workflow, documents |
 | Projects | `ngo_projects` | Project registry, grant allocations and [budget line approval](design/ngo-21-budget-availability.md). Project activation is deferred |
 | Expenses | `ngo_expenses` | Expense requests with multi-level approval and atomic budget reservations; a linked purchase order may be confirmed within its reservation |
-| Procurement | `ngo_procurement` | Links approved expenses to RFQs; confirmation requires an active reservation covering the order total ([NGO-26](design/ngo-26-po-confirmation-reservation.md)), and commitment posting remains deferred |
+| Procurement | `ngo_procurement` | Links approved expenses to RFQs; confirmation requires an active reservation covering the order total ([NGO-26](design/ngo-26-po-confirmation-reservation.md)), and commitments are created for confirmed orders without double counting the reservation ([NGO-27](design/ngo-27-po-commitment-tracking.md), proposed) |
 | Reporting | `ngo_reporting` | Read-only current-snapshot grant budget overview using the NGO-21 service. No historical balances, cross-currency totals or export. See the [NGO-24 design](design/ngo-24-grant-budget-overview.md), [contract](design/ngo-16-financial-reporting-contract.md) and [event prototype](design/ngo-20-budget-vs-actual-prototype.md) |
 
 Check existing Odoo modules (Contacts, Purchase, Accounting) before creating a model. Do not
