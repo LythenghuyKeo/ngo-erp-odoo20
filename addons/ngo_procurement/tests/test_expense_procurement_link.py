@@ -95,7 +95,7 @@ class TestExpenseProcurementLink(FundingCase):
             )
         )
 
-    def _purchase_line(self, order):
+    def _purchase_line(self, order, price_unit=100):
         product = self.env["product.product"].create(
             {
                 "name": "NGO-23 Procurement Test Product",
@@ -109,7 +109,8 @@ class TestExpenseProcurementLink(FundingCase):
                 "name": "NGO-23 Procurement Test Line",
                 "product_qty": 1,
                 "uom_id": self.env.ref("uom.product_uom_unit").id,
-                "price_unit": 100,
+                "price_unit": price_unit,
+                "tax_ids": [(6, 0, [])],
                 "date_planned": "2026-11-25 09:00:00",
             }
         )
@@ -297,17 +298,140 @@ class TestExpenseProcurementLink(FundingCase):
         linked_orders = request.with_user(self.purchase_user).purchase_order_ids
         self.assertSetEqual(set(linked_orders.ids), {cancelled_order.id, replacement.id})
 
-    def test_purchase_order_when_linked_cannot_be_confirmed_or_reassigned(self):
+    def _linked_order(self, request, price_unit=50, user=None):
+        order = self._purchase_order(user=user)
+        order.write({"ngo_expense_request_id": request.id})
+        self._purchase_line(order, price_unit=price_unit)
+        return order
+
+    def _as(self, order, user):
+        return order.with_user(user).with_context(allowed_company_ids=user.company_ids.ids)
+
+    def _reservation(self, request):
+        return self.env["ngo.funding.reservation"].search([("expense_request_id", "=", request.id)])
+
+    def test_purchase_order_when_total_equals_reservation_confirms(self):
+        request = self._approved_expense()
+        order = self._linked_order(request, price_unit=50)
+
+        self._as(order, self.purchase_user).button_confirm()
+
+        self.assertEqual(order.state, "purchase")
+        self.assertEqual(self._reservation(request).state, "reserved")
+        self.assertEqual(order.ngo_active_expense_request_id, request)
+
+    def test_purchase_order_when_total_below_reservation_confirms_and_keeps_reservation(self):
+        request = self._approved_expense()
+        order = self._linked_order(request, price_unit=30)
+
+        self._as(order, self.purchase_user).button_confirm()
+
+        self.assertEqual(order.state, "purchase")
+        self.assertEqual(self._reservation(request).amount, 50)
+
+    def test_purchase_order_when_total_exceeds_reservation_rejects_confirmation(self):
+        request = self._approved_expense()
+        order = self._linked_order(request, price_unit=60)
+
+        with self.assertRaisesRegex(ValidationError, "exceeds the reserved amount"):
+            self._as(order, self.purchase_user).button_confirm()
+
+        self.assertEqual(order.state, "draft")
+        self.assertEqual(self._reservation(request).state, "reserved")
+
+    def test_purchase_order_when_confirmed_by_direct_write_applies_same_check(self):
+        request = self._approved_expense()
+        order = self._linked_order(request, price_unit=60)
+
+        with self.assertRaisesRegex(ValidationError, "exceeds the reserved amount"):
+            self._as(order, self.purchase_manager).write({"state": "purchase"})
+        with self.assertRaisesRegex(ValidationError, "exceeds the reserved amount"):
+            self._as(order, self.purchase_manager).write({"state": "done"})
+
+        self.assertEqual(order.state, "draft")
+
+    def test_purchase_order_when_currency_differs_rejects_confirmation(self):
+        request = self._approved_expense()
+        order = self._linked_order(request, price_unit=10)
+        other = self.env.ref("base.EUR")
+        if other == order.currency_id:
+            other = self.env.ref("base.USD")
+        other.active = True
+        order.write({"currency_id": other.id})
+
+        with self.assertRaisesRegex(ValidationError, "currency must match"):
+            self._as(order, self.purchase_user).button_confirm()
+
+        self.assertEqual(order.state, "draft")
+
+    def test_purchase_order_when_reservation_inactive_rejects_confirmation(self):
+        request = self._approved_expense()
+        order = self._linked_order(request, price_unit=10)
+        reservation = self._reservation(request)
+        # Raw SQL on purpose: no workflow releases a reservation while an order is linked.
+        self.env.cr.execute(
+            "UPDATE ngo_funding_reservation SET state = 'released' WHERE id = %s",
+            [reservation.id],
+        )
+        reservation.invalidate_recordset()
+
+        with self.assertRaisesRegex(ValidationError, "active expense reservation"):
+            self._as(order, self.purchase_user).button_confirm()
+
+        self.assertEqual(order.state, "draft")
+
+    def test_funding_approver_when_confirmed_order_exists_release_is_denied(self):
+        request = self._approved_expense()
+        order = self._linked_order(request, price_unit=50)
+        self._as(order, self.purchase_user).button_confirm()
+
+        with self.assertRaisesRegex(UserError, "Cancel the active RFQ"):
+            self._reservation(request).with_user(self.approver).action_release("Withdrawn")
+
+        self.assertEqual(self._reservation(request).state, "reserved")
+        self.assertEqual(request.state, "approved_pending_reservation")
+
+    def test_purchase_order_when_confirmed_line_is_raised_over_reservation_rejects(self):
+        request = self._approved_expense()
+        order = self._linked_order(request, price_unit=50)
+        self._as(order, self.purchase_user).button_confirm()
+
+        with self.assertRaisesRegex(ValidationError, "exceeds the reserved amount"):
+            order.order_line.write({"price_unit": 60})
+        with self.assertRaisesRegex(ValidationError, "exceeds the reserved amount"):
+            self._purchase_line(order, price_unit=1)
+
+        self.assertEqual(order.amount_total, 50)
+
+    def test_purchase_order_when_confirmed_then_cancelled_allows_replacement_rfq(self):
+        request = self._approved_expense()
+        order = self._linked_order(request, price_unit=50)
+        self._as(order, self.purchase_user).button_confirm()
+        self._as(order, self.purchase_manager).button_cancel()
+
+        replacement = self._purchase_order()
+        replacement.write({"ngo_expense_request_id": request.id})
+
+        self.assertEqual(order.state, "cancel")
+        self.assertEqual(self._reservation(request).state, "reserved")
+        self.assertEqual(replacement.ngo_active_expense_request_id, request)
+
+    def test_purchase_order_when_non_purchaser_confirms_linked_order_is_denied(self):
+        request = self._approved_expense()
+        order = self._linked_order(request, price_unit=50)
+
+        with self.assertRaises(AccessError):
+            self._as(order, self.requester).button_confirm()
+
+        self.assertEqual(order.state, "draft")
+
+    def test_purchase_order_when_linked_cannot_be_reassigned_or_deleted(self):
         request = self._approved_expense()
         order = self._purchase_order()
         order.write({"ngo_expense_request_id": request.id})
 
         with self.assertRaises(UserError):
-            order.with_user(self.purchase_user).button_confirm()
-        with self.assertRaises(UserError):
-            order.with_user(self.purchase_manager).write({"state": "purchase"})
-        with self.assertRaises(UserError):
-            order.with_user(self.purchase_manager).write({"state": "done"})
+            order.write({"state": "bogus"})
         with self.assertRaises(UserError):
             order.write({"ngo_expense_request_id": False})
         with self.assertRaises(UserError):
@@ -316,7 +440,7 @@ class TestExpenseProcurementLink(FundingCase):
         self.assertEqual(order.state, "draft")
         self.assertEqual(order.ngo_expense_request_id, request)
 
-    def test_purchase_order_when_two_step_approval_cannot_confirm_linked_expense(self):
+    def test_purchase_order_when_two_step_approval_exceeds_reservation_rejects_approval(self):
         request = self._approved_expense()
         self.company_a.write(
             {
@@ -324,14 +448,12 @@ class TestExpenseProcurementLink(FundingCase):
                 "po_double_validation_amount": 1,
             }
         )
-        order = self._purchase_order()
-        order.write({"ngo_expense_request_id": request.id})
-        self._purchase_line(order)
+        order = self._linked_order(request, price_unit=60)
         order.button_confirm()
 
         self.assertEqual(order.state, "to approve")
-        with self.assertRaises(UserError):
-            order.with_user(self.purchase_manager).button_approve()
+        with self.assertRaisesRegex(ValidationError, "exceeds the reserved amount"):
+            self._as(order, self.purchase_manager).button_approve()
 
         self.assertEqual(order.state, "to approve")
 
@@ -340,7 +462,7 @@ class TestExpenseProcurementLink(FundingCase):
         order = self._purchase_order()
         order.write({"ngo_expense_request_id": request.id})
 
-        duplicate = order.with_user(self.purchase_user).copy()
+        duplicate = self._as(order, self.purchase_user).copy()
 
         self.assertFalse(duplicate.ngo_expense_request_id)
 

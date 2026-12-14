@@ -140,6 +140,21 @@ class TestFundingReservation(FundingCase):
             1,
         )
 
+    def test_reservation_when_final_approval_repeats_rejects_without_second_reservation(self):
+        expense, _line = self._pending_request()
+        expense.with_user(self.expense_grant_approver).action_approve()
+
+        with self.assertRaises((AccessError, UserError)):
+            expense.with_user(self.expense_grant_approver).action_approve()
+
+        self.assertEqual(expense.state, "approved_pending_reservation")
+        self.assertEqual(
+            self.env["ngo.funding.reservation"].search_count(
+                [("expense_request_id", "=", expense.id)]
+            ),
+            1,
+        )
+
     def test_reservation_when_direct_creation_is_attempted_is_denied(self):
         expense, line = self._pending_request()
 

@@ -183,7 +183,8 @@ Cancellation and amendments:
 ## 8. Security and companies
 
 - Purchase Users link existing unconfirmed RFQs to eligible approved expense requests under the
-  NGO-23 contract. PO confirmation stays blocked until NGO-26 reservation integration. Expense
+  NGO-23 contract. PO confirmation requires an active reservation that covers the order total
+  ([NGO-26](ngo-26-po-confirmation-reservation.md)). Expense
   managers manage requests under existing rules. Accountants keep Odoo's accounting rights. Grant
   viewers read only projections they may see. Only designated managers approve manual releases.
 - Every entry point checks authorization server-side; hidden buttons are not security.

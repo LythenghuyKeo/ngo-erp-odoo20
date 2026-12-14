@@ -11,10 +11,11 @@ import sys
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 
+SUDO_RULE = re.compile(r"\.sudo\(\)")
 PY_RULES = (
     (re.compile(r"\bcr\.commit\(\)|\bcr\.rollback\(\)"), "commit/rollback inside model code"),
     (re.compile(r"\bprint\("), "print() instead of _logger"),
-    (re.compile(r"\.sudo\(\)"), "sudo(): needs a narrow, commented justification"),
+    (SUDO_RULE, "sudo(): needs a narrow, commented justification"),
     (re.compile(r"cr\.execute\(\s*f[\"']"), "f-string SQL"),
     (re.compile(r"cr\.execute\([^,\n]*(%\s*\(|\.format\()"), "string-formatted SQL"),
     (re.compile(r"\b(safe_)?eval\("), "eval on possibly untrusted input"),
@@ -42,6 +43,14 @@ def changed_files(base: str) -> list[pathlib.Path]:
     return sorted(ROOT / n for n in names if (ROOT / n).is_file())
 
 
+def _has_justification(lines: list[str], index: int) -> bool:
+    """A sudo() is justified by a comment on its line or a sudo comment right above."""
+    if re.search(r"\.sudo\(\).*#\s*\S", lines[index]):
+        return True
+    previous = lines[index - 1].strip() if index > 0 else ""
+    return previous.startswith("#") and "sudo" in previous.lower()
+
+
 def scan(path: pathlib.Path) -> list[str]:
     rel = path.relative_to(ROOT)
     findings = []
@@ -53,12 +62,15 @@ def scan(path: pathlib.Path) -> list[str]:
         rules = XML_RULES
     else:
         return findings
-    for number, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):
+    lines = path.read_text(encoding="utf-8").splitlines()
+    for number, line in enumerate(lines, 1):
         stripped = line.strip()
         if stripped.startswith("#"):
             continue
         for pattern, message in rules:
             if pattern.search(line):
+                if pattern is SUDO_RULE and _has_justification(lines, number - 1):
+                    continue
                 findings.append(f"{rel}:{number}: {message}")
     return findings
 

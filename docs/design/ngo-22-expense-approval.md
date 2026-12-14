@@ -60,10 +60,9 @@ reason fields.
 Final approval creates a retained reservation and reduces available budget atomically. Funding
 Approvers may release a reservation with a reason when no active RFQ is linked; release is
 terminal and moves the request to `reservation_released`. Reservation creation does not authorize
-spending. NGO-26 must integrate the reservation with procurement before
-`approved_pending_reservation` can become an effective spending authorization. NGO-23 may link an
-approved-pending-reservation request to an unconfirmed RFQ, but blocks PO confirmation until that
-integration is available
+spending by itself. NGO-26 lets a linked purchase order confirm within the reservation
+([NGO-26 contract](ngo-26-po-confirmation-reservation.md)). NGO-23 links an
+approved-pending-reservation request to an unconfirmed RFQ
 ([NGO-23 contract](ngo-23-expense-procurement-link.md)).
 
 ## Upgrade and rollback

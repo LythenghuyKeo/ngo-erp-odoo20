@@ -22,7 +22,8 @@ Limits to know:
   Final approval requires a project. Currency conversion is still pending.
 - The grant budget overview shows the current snapshot only; it does not reconstruct historical
   balances or combine totals across currencies.
-- Linked purchase orders remain unconfirmed until NGO-26 reservation integration.
+- A linked purchase order confirms only while its reservation is active, in the same currency,
+  and its total (with tax) does not exceed the reserved amount.
 
 Details: [grant approval](docs/design/ngo-10-grant-approval.md),
 [project registry](docs/design/ngo-11-project-registry.md),
