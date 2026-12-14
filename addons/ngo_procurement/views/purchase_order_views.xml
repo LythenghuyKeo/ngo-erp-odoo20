@@ -20,8 +20,9 @@
                     groups="purchase.group_purchase_user"
                     invisible="not ngo_expense_request_id"
                 >
-                    An expense-linked purchase order cannot be confirmed until NGO-26 reservation
-                    integration is available.
+                    An expense-linked purchase order can be confirmed only while its reservation is
+                    active and the order total, in the reservation currency, does not exceed the
+                    reserved amount.
                 </div>
             </xpath>
         </field>

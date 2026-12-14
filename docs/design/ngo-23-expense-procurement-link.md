@@ -31,9 +31,9 @@ A request may have one active purchase order. Cancelled purchase orders retain t
 reference and no longer count as active, so a replacement RFQ can be linked. A stored, unique
 active-request key enforces this rule in PostgreSQL as well as in the ORM.
 
-Linking an RFQ does not authorize spending. Every purchase order linked to an expense request is
-blocked from confirmation until NGO-26 adds and verifies reservation authorization. Both native
-confirmation actions and direct ORM state writes must respect this boundary.
+Linking an RFQ does not authorize spending. Confirmation of a linked purchase order follows the
+[NGO-26 contract](ngo-26-po-confirmation-reservation.md); native confirmation actions and direct
+ORM state writes share that check.
 
 ## Authorization and company boundary
 
