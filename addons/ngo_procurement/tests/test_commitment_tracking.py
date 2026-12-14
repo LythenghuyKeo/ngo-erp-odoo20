@@ -1,6 +1,9 @@
+import importlib.util
+from pathlib import Path
+
 from odoo.addons.account.tests.common import AccountTestInvoicingCommon
 from odoo.addons.ngo_expenses.tests.common import FundingCase
-from odoo.exceptions import AccessError
+from odoo.exceptions import AccessError, ValidationError
 from odoo.tests import tagged
 from odoo.tests.common import new_test_user
 
@@ -215,12 +218,56 @@ class TestCommitmentTracking(AccountTestInvoicingCommon, FundingCase):
         order = self._linked_order(request, [50])
         self._as(order, self.purchase_user).button_confirm()
         self._attribute_bill(request, order, 20)
+        self.assertEqual(self._reservation(request).open_amount, 0)
         self.assertEqual(self._figures(request), (30, 20, 50))
 
         # Odoo's own cancel blocks posted bills; a direct write exercises the defensive path.
         order.write({"state": "cancel"})
 
+        self.assertEqual(self._commitments(order).open_amount, 0)
+        self.assertEqual(self._reservation(request).open_amount, 30)
         self.assertEqual(self._figures(request), (30, 20, 50))
+
+    def test_confirm_when_replacement_after_partial_billing_rejects_overrun(self):
+        request = self._approved_expense()
+        order = self._linked_order(request, [50])
+        self._as(order, self.purchase_user).button_confirm()
+        self._attribute_bill(request, order, 20)
+        order.write({"state": "cancel"})
+        replacement = self._linked_order(request, [50])
+
+        with self.assertRaisesRegex(ValidationError, "already billed on earlier orders"):
+            self._as(replacement, self.purchase_user).button_confirm()
+        self.assertEqual(replacement.state, "draft")
+        self.assertEqual(self._figures(request), (30, 20, 50))
+
+        replacement.order_line.write({"price_unit": 30})
+        self._as(replacement, self.purchase_user).button_confirm()
+
+        self.assertEqual(self._figures(request), (30, 20, 50))
+
+    def test_migration_when_confirmed_order_has_no_commitments_backfills_them(self):
+        request = self._approved_expense()
+        order = self._linked_order(request, [20, 10])
+        self._as(order, self.purchase_user).button_confirm()
+        # Raw SQL on purpose: reproduce an order confirmed under NGO-26, before commitments.
+        self.env.flush_all()
+        self.env.cr.execute(
+            "DELETE FROM ngo_funding_commitment WHERE purchase_line_id IN %s",
+            [tuple(order.order_line.ids)],
+        )
+        self.env.invalidate_all()
+        path = Path(__file__).parents[1] / "migrations" / "20.0.1.5.0" / "post-migration.py"
+        spec = importlib.util.spec_from_file_location("ngo27_post_migration", path)
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+
+        module.migrate(self.env.cr, "20.0.1.4.0")
+        module.migrate(self.env.cr, "20.0.1.4.0")
+        self.env.invalidate_all()
+
+        self.assertEqual(len(self._commitments(order)), 2)
+        self.assertEqual(self._figures(request), (30, 0, 70))
 
     def test_close_when_partially_billed_releases_only_unconsumed_amount(self):
         request = self._approved_expense()

@@ -44,6 +44,11 @@ already billed, so billed money is never counted as both actual and reserved.
 Only outstanding commitments count (`open_amount` of the commitment). A Funding Approver releases
 only the unconsumed part through the existing release and close actions.
 
+## Replacement orders after partial billing
+
+An order's confirmation check also counts amounts already billed on earlier orders of the same
+request, so a replacement RFQ may only use the reservation's unbilled balance.
+
 ## Security
 
 Confirmation is authorized by NGO-26. Creating commitments stays a system step: the narrow
