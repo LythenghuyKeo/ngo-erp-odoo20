@@ -21,8 +21,9 @@ The same check runs as a constraint on confirmed (`purchase` or `done`) linked o
 line price or quantity, adding a line or changing the currency after confirmation is rejected too.
 
 A failing check raises `ValidationError` and leaves the order in its previous state. An order
-below the reserved amount confirms; the difference stays reserved and is not released
-automatically. Confirmation adds no new reservation state and stores nothing new. A confirmed
+below the reserved amount confirms. Since [NGO-27](ngo-27-po-commitment-tracking.md) the order's
+commitments replace the reservation's exposure, so the difference is no longer blocked.
+Confirmation adds no new reservation state. A confirmed
 order is active, so the reservation cannot be released until the order is cancelled; a cancelled
 order frees the link for a replacement RFQ and keeps the reservation.
 

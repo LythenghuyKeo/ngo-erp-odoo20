@@ -111,6 +111,8 @@ class PurchaseOrder(models.Model):
                 result = super().write(vals)
                 if {"ngo_expense_request_id", "partner_id", "company_id"}.intersection(vals):
                     self._validate_expense_request_links()
+                if vals.get("state") in ("purchase", "done"):
+                    self._sync_ngo_commitments()
                 self.flush_recordset(["ngo_active_expense_request_id"])
         except IntegrityError as error:
             self._raise_active_link_integrity_error(error)
@@ -197,6 +199,44 @@ class PurchaseOrder(models.Model):
                 raise ValidationError(
                     self.env._("The purchase order total exceeds the reserved amount.")
                 )
+
+    def _sync_ngo_commitments(self):
+        """Create one commitment per product line of confirmed expense-linked orders.
+
+        Safe to repeat: lines that already have a commitment are skipped, and the
+        allocation lock serializes it with confirmation and reservation release.
+        """
+        # sudo: the link field is Purchase User only; read it to decide what to convert.
+        orders = self.sudo().filtered(
+            lambda order: order.ngo_expense_request_id and order.state in ("purchase", "done")
+        )
+        if not orders:
+            return
+        reservations = (
+            self.env["ngo.funding.reservation"]
+            .sudo()  # sudo: Purchase Users cannot read reservations; limited to these request IDs
+            .search([("expense_request_id", "in", orders.ngo_expense_request_id.ids)])
+        )
+        reservations.budget_line_id.allocation_id._lock()
+        line_by_request = {
+            reservation.expense_request_id.id: reservation.budget_line_id
+            for reservation in reservations
+        }
+        # sudo: commitments are system-owned; read only to skip lines already converted.
+        commitments = self.env["ngo.funding.commitment"].sudo()
+        lines = orders.order_line.filtered(lambda line: not line.display_type)
+        existing = commitments.search([("purchase_line_id", "in", lines.ids)]).purchase_line_id
+        # The budget line comes from the reservation, never from client input.
+        commitments.create(
+            [
+                {
+                    "purchase_line_id": line.id,
+                    "expense_request_id": line.order_id.ngo_expense_request_id.id,
+                    "budget_line_id": line_by_request[line.order_id.ngo_expense_request_id.id].id,
+                }
+                for line in lines - existing
+            ]
+        )
 
     def _validate_expense_request_links(self):
         linked_orders = self.filtered("ngo_expense_request_id")

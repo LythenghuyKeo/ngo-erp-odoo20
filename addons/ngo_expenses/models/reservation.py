@@ -41,6 +41,13 @@ class NgoFundingReservation(models.Model):
         store=True,
     )
     amount = fields.Monetary(required=True, currency_field="currency_id", readonly=True)
+    open_amount = fields.Monetary(
+        currency_field="currency_id",
+        compute="_compute_open_amount",
+        store=True,
+        readonly=True,
+        help="Amount this reservation still blocks on its budget line.",
+    )
     state = fields.Selection(
         [("reserved", "Reserved"), ("released", "Released")],
         required=True,
@@ -60,6 +67,11 @@ class NgoFundingReservation(models.Model):
         "UNIQUE(expense_request_id)",
         "An expense request can have only one funding reservation.",
     )
+
+    @api.depends("amount", "state")
+    def _compute_open_amount(self):
+        for reservation in self:
+            reservation.open_amount = reservation.amount if reservation.state == "reserved" else 0.0
 
     @api.model_create_multi
     def create(self, vals_list):

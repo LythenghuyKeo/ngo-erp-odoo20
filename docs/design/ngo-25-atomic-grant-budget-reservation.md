@@ -28,8 +28,9 @@ The reservation, request transition, and approval event share an Odoo savepoint 
 The database uniqueness constraint and idempotent request lookup prevent retries from duplicating
 a matching reservation. A mismatch or a released reservation is an explicit error.
 
-Active reservations count as open exposure in `ngo.budget.availability`; released reservations do
-not. Released requests are no longer eligible for procurement linking. Procurement linking and
+Active reservations count as open exposure (their `open_amount`) in `ngo.budget.availability`;
+released reservations do not, and a confirmed order's commitments replace the reservation's
+exposure ([NGO-27](ngo-27-po-commitment-tracking.md)). Released requests are no longer eligible for procurement linking. Procurement linking and
 reservation release share the allocation lock so release cannot race with a new RFQ link.
 Aggregation is limited to budget-line IDs already selected by the caller's access-checked
 availability query. The private approval calculation is limited to the exact approved line

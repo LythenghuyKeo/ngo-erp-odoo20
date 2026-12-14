@@ -1,7 +1,7 @@
 {
     "name": "NGO Procurement",
     "summary": "NGO procurement and financial commitment integration",
-    "version": "20.0.1.4.0",
+    "version": "20.0.1.5.0",
     "category": "Nonprofit",
     "license": "AGPL-3",
     "depends": [
