@@ -8,7 +8,7 @@ It is not a full ERP yet. See [docs/architecture.md](docs/architecture.md) for t
 | Addon | Purpose |
 |---|---|
 | `ngo_grants` | Donors and grants, with a Draft → Submitted → Active → Closed approval flow |
-| `ngo_projects` | NGO project registry, grant-to-project funding allocations and [budget line approval](docs/design/ngo-21-budget-availability.md) |
+| `ngo_projects` | NGO project registry, grant-to-project funding allocations and [budget line approval](docs/design/ngo-21-budget-availability.md) and [budget adjustments](docs/design/ngo-29-grant-budget-adjustments.md) |
 | `ngo_expenses` | Expense requests with Expense Manager and Grant Approver review |
 | `ngo_procurement` | Links approved expense requests to existing RFQs; commitment posting remains deferred |
 | `ngo_reporting` | Read-only grant budget overview by grant, project, category and currency |

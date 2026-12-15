@@ -27,3 +27,13 @@ ngo_budget_line_manager,Budget line manager,ngo.budget.line,ngo_grants.group_gra
 ngo_budget_line_company_boundary,Budget line company boundary,ngo.budget.line,,crud,"[('company_id', 'in', company_ids)]"
 ngo_budget_line_parent_boundary,Budget line allocation read boundary,ngo.budget.line,,crud,"[('allocation_id', 'access', 'read')]"
 ngo_budget_line_approver,Budget line approval authority,ngo.budget.line,ngo_projects.group_funding_approver,ru,
+ngo_adjustment_company_boundary,Budget adjustment company boundary,ngo.budget.adjustment,,crud,"[('company_id', 'in', company_ids)]"
+ngo_adjustment_parent_boundary,Budget adjustment allocation read boundary,ngo.budget.adjustment,,crud,"[('allocation_id', 'access', 'read')]"
+ngo_adjustment_viewer,Budget adjustment history viewer,ngo.budget.adjustment,ngo_projects.group_ngo_project_viewer,r,
+ngo_adjustment_manager,Assigned NGO project manager adjustment requester,ngo.budget.adjustment,ngo_projects.group_ngo_project_manager,cru,"[('allocation_id.project_id.user_id', '=', user.id)]"
+ngo_adjustment_approver,Budget adjustment decision authority,ngo.budget.adjustment,ngo_projects.group_funding_approver,cru,
+ngo_adjustment_line_company_boundary,Budget adjustment row company boundary,ngo.budget.adjustment.line,,crud,"[('company_id', 'in', company_ids)]"
+ngo_adjustment_line_parent_boundary,Budget adjustment row parent boundary,ngo.budget.adjustment.line,,crud,"[('adjustment_id', 'access', 'read')]"
+ngo_adjustment_line_viewer,Budget adjustment row viewer,ngo.budget.adjustment.line,ngo_projects.group_ngo_project_viewer,r,
+ngo_adjustment_line_manager,Budget adjustment row requester,ngo.budget.adjustment.line,ngo_projects.group_ngo_project_manager,crud,"[('adjustment_id.allocation_id.project_id.user_id', '=', user.id)]"
+ngo_adjustment_line_approver,Budget adjustment row decision authority,ngo.budget.adjustment.line,ngo_projects.group_funding_approver,crud,

@@ -171,6 +171,19 @@ class NgoBudgetLine(models.Model):
     )
     approved_by = fields.Many2one("res.users", readonly=True, copy=False, ondelete="restrict")
     approved_on = fields.Datetime(readonly=True, copy=False)
+    original_amount = fields.Monetary(
+        currency_field="currency_id",
+        readonly=True,
+        copy=False,
+        help="Amount at approval. Later changes are recorded as budget adjustments.",
+    )
+    adjustment_row_ids = fields.One2many(
+        "ngo.budget.adjustment.line",
+        "budget_line_id",
+        string="Adjustment History",
+        domain=[("adjustment_id.state", "=", "approved")],
+        readonly=True,
+    )
 
     # Stored related fields from allocation for reporting and filtering
     grant_id = fields.Many2one(
@@ -276,6 +289,8 @@ class NgoBudgetLine(models.Model):
         protected = {
             "approved_by",
             "approved_on",
+            "original_amount",
+            "adjustment_row_ids",
             "grant_id",
             "project_id",
             "company_id",
@@ -292,7 +307,7 @@ class NgoBudgetLine(models.Model):
     def _check_allocation_ceiling(self, allocations):
         if not allocations:
             return
-        # Count all siblings for integrity. This aggregate is never exposed to the caller.
+        # sudo counts all siblings for integrity. This aggregate is never exposed to the caller.
         rows = self.sudo()._read_group(
             [("allocation_id", "in", allocations.ids)],
             groupby=["allocation_id"],
@@ -319,6 +334,19 @@ class NgoBudgetLine(models.Model):
             if line.allocation_id.state != "approved":
                 raise UserError(self.env._("The allocation must be approved first."))
         self._check_allocation_ceiling(allocations)
-        return super().write(
-            {"state": "approved", "approved_by": self.env.uid, "approved_on": fields.Datetime.now()}
-        )
+        approved_on = fields.Datetime.now()
+        for line in self:
+            super(NgoBudgetLine, line).write(
+                {
+                    "state": "approved",
+                    "approved_by": self.env.uid,
+                    "approved_on": approved_on,
+                    "original_amount": line.amount,
+                }
+            )
+        return True
+
+    def _apply_adjusted_amount(self, amount):
+        # Private path for the adjustment workflow, which has already locked the allocation
+        # and validated the change. The public write() still rejects approved-line edits.
+        return super().write({"amount": amount})
