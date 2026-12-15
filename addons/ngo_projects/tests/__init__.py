@@ -1,5 +1,6 @@
 from . import test_allocation as test_allocation
 from . import test_availability as test_availability
+from . import test_budget_adjustment as test_budget_adjustment
 from . import test_budget_category as test_budget_category
 from . import test_budget_line as test_budget_line
 from . import test_budget_line_approval as test_budget_line_approval

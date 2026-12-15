@@ -1,0 +1,112 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <record id="view_ngo_budget_adjustment_list" model="ir.ui.view">
+        <field name="name">ngo.budget.adjustment.list</field>
+        <field name="model">ngo.budget.adjustment</field>
+        <field name="arch" type="xml">
+            <list string="Budget Adjustments">
+                <field name="allocation_id"/>
+                <field name="kind"/>
+                <field name="effective_date"/>
+                <field name="requested_by"/>
+                <field name="decided_by"/>
+                <field name="state"/>
+            </list>
+        </field>
+    </record>
+
+    <record id="view_ngo_budget_adjustment_form" model="ir.ui.view">
+        <field name="name">ngo.budget.adjustment.form</field>
+        <field name="model">ngo.budget.adjustment</field>
+        <field name="arch" type="xml">
+            <form string="Budget Adjustment">
+                <header>
+                    <button name="action_approve" type="object" string="Approve"
+                            groups="ngo_projects.group_funding_approver" invisible="state != 'draft'"/>
+                    <button name="action_reject" type="object" string="Reject"
+                            groups="ngo_projects.group_funding_approver" invisible="state != 'draft'"/>
+                    <field name="state" widget="statusbar" readonly="1"/>
+                </header>
+                <sheet>
+                    <group>
+                        <group>
+                            <field name="allocation_id" readonly="state != 'draft'"/>
+                            <field name="kind" readonly="state != 'draft'"/>
+                            <field name="effective_date" readonly="state != 'draft'"/>
+                            <field name="currency_id" invisible="1"/>
+                        </group>
+                        <group>
+                            <field name="requested_by"/>
+                            <field name="decided_by"/>
+                            <field name="decided_on"/>
+                        </group>
+                    </group>
+                    <group>
+                        <field name="reason" readonly="state != 'draft'"/>
+                        <field name="decision_reason" groups="ngo_projects.group_funding_approver"
+                               readonly="state != 'draft'"/>
+                    </group>
+                    <field name="line_ids" readonly="state != 'draft'">
+                        <list editable="bottom">
+                            <field name="budget_line_id"
+                                   domain="[('allocation_id', '=', parent.allocation_id), ('state', '=', 'approved')]"/>
+                            <field name="delta"/>
+                            <field name="amount_before"/>
+                            <field name="amount_after"/>
+                            <field name="currency_id" column_invisible="1"/>
+                        </list>
+                    </field>
+                </sheet>
+            </form>
+        </field>
+    </record>
+
+    <record id="view_ngo_budget_adjustment_search" model="ir.ui.view">
+        <field name="name">ngo.budget.adjustment.search</field>
+        <field name="model">ngo.budget.adjustment</field>
+        <field name="arch" type="xml">
+            <search string="Budget Adjustments">
+                <field name="allocation_id"/>
+                <field name="grant_id"/>
+                <field name="project_id"/>
+                <filter name="filter_draft" string="Pending" domain="[('state', '=', 'draft')]"/>
+                <filter name="filter_approved" string="Approved" domain="[('state', '=', 'approved')]"/>
+            </search>
+        </field>
+    </record>
+
+    <record id="action_ngo_budget_adjustment" model="ir.actions.act_window">
+        <field name="name">Budget Adjustments</field>
+        <field name="res_model">ngo.budget.adjustment</field>
+        <field name="view_mode">list,form</field>
+    </record>
+
+    <menuitem id="menu_ngo_budget_adjustments" name="Budget Adjustments"
+              parent="ngo_grants.menu_ngo_root" action="action_ngo_budget_adjustment" sequence="40"/>
+
+    <record id="view_ngo_budget_line_form_adjustments" model="ir.ui.view">
+        <field name="name">ngo.budget.line.form.adjustments</field>
+        <field name="model">ngo.budget.line</field>
+        <field name="inherit_id" ref="ngo_projects.view_ngo_budget_line_form"/>
+        <field name="arch" type="xml">
+            <xpath expr="//field[@name='amount']" position="after">
+                <field name="original_amount"/>
+            </xpath>
+            <xpath expr="//sheet" position="inside">
+                <field name="adjustment_row_ids" readonly="1">
+                    <list>
+                        <field name="effective_date"/>
+                        <field name="kind"/>
+                        <field name="amount_before"/>
+                        <field name="delta"/>
+                        <field name="amount_after"/>
+                        <field name="reason"/>
+                        <field name="decided_by"/>
+                        <field name="decided_on"/>
+                        <field name="currency_id" column_invisible="1"/>
+                    </list>
+                </field>
+            </xpath>
+        </field>
+    </record>
+</odoo>
