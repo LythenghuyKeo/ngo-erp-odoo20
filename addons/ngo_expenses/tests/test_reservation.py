@@ -219,3 +219,112 @@ class TestFundingReservation(FundingCase):
             ).action_release("Cross-company attempt")
 
         self.assertEqual(reservation.state, "reserved")
+
+    def _reserved(self, amount=60):
+        expense, line = self._pending_request(amount=amount)
+        expense.with_user(self.expense_grant_approver).action_approve()
+        reservation = self.env["ngo.funding.reservation"].search(
+            [("expense_request_id", "=", expense.id)]
+        )
+        return expense, line, reservation
+
+    def _available(self, line):
+        result = self._model("ngo.budget.availability", self.viewer).get_availability(
+            line_ids=[line.id]
+        )
+        return result["lines"][line.id]["available"]
+
+    def test_release_when_partial_frees_amount_and_keeps_reservation_active(self):
+        expense, line, reservation = self._reserved()
+        self.assertEqual(self._available(line), 40)
+
+        reservation.with_user(self.approver).action_release(
+            "Scope reduced", amount=20, expected_open_amount=60
+        )
+
+        self.assertEqual(reservation.state, "reserved")
+        self.assertEqual(expense.state, "approved_pending_reservation")
+        self.assertEqual(reservation.released_amount, 20)
+        self.assertEqual(reservation.open_amount, 40)
+        self.assertEqual(self._available(line), 60)
+        release = reservation.release_ids
+        self.assertEqual(
+            (release.amount, release.balance_before, release.is_final), (20, 60, False)
+        )
+        self.assertEqual(release.released_by, self.approver)
+
+    def test_release_when_remainder_is_released_after_partial_finishes_reservation(self):
+        expense, line, reservation = self._reserved()
+        decision = reservation.with_user(self.approver)
+        decision.action_release("Scope reduced", amount=20)
+
+        decision.action_release("Request withdrawn")
+
+        self.assertEqual(reservation.state, "released")
+        self.assertEqual(expense.state, "reservation_released")
+        self.assertEqual(reservation.released_amount, 60)
+        self.assertEqual(reservation.open_amount, 0)
+        self.assertEqual(self._available(line), 100)
+        self.assertEqual(reservation.release_ids.mapped("amount"), [20, 40])
+        self.assertEqual(reservation.release_ids.mapped("is_final"), [False, True])
+
+    def test_release_when_amount_exceeds_open_balance_is_rejected_unchanged(self):
+        _expense, line, reservation = self._reserved()
+        decision = reservation.with_user(self.approver)
+
+        for amount in (60.01, 0, -5, float("nan"), float("inf")):
+            with self.assertRaises(ValidationError):
+                decision.action_release("Too much", amount=amount)
+
+        self.assertEqual(reservation.state, "reserved")
+        self.assertFalse(reservation.release_ids)
+        self.assertEqual(self._available(line), 40)
+
+    def test_release_when_seen_balance_is_stale_rejects_the_second_call(self):
+        _expense, line, reservation = self._reserved()
+        decision = reservation.with_user(self.approver)
+        decision.action_release("Scope reduced", amount=20, expected_open_amount=60)
+
+        with self.assertRaises(UserError):
+            decision.action_release("Double click", amount=20, expected_open_amount=60)
+
+        self.assertEqual(reservation.released_amount, 20)
+        self.assertEqual(len(reservation.release_ids), 1)
+        self.assertEqual(self._available(line), 60)
+
+    def test_release_when_called_again_after_full_release_changes_nothing(self):
+        _expense, line, reservation = self._reserved()
+        decision = reservation.with_user(self.approver)
+        decision.action_release("Request withdrawn")
+
+        for kwargs in ({}, {"amount": 10}):
+            with self.assertRaises(UserError):
+                decision.action_release("Again", **kwargs)
+
+        self.assertEqual(len(reservation.release_ids), 1)
+        self.assertEqual(self._available(line), 100)
+
+    def test_release_when_user_lacks_funding_approver_role_is_denied(self):
+        _expense, _line, reservation = self._reserved()
+
+        for user in (self.employee, self.expense_manager, self.requester):
+            with self.assertRaises(AccessError):
+                reservation.with_user(user).action_release("Not mine", amount=10)
+
+        self.assertFalse(reservation.release_ids)
+
+    def test_release_when_history_is_edited_or_deleted_is_rejected(self):
+        _expense, _line, reservation = self._reserved()
+        reservation.with_user(self.approver).action_release("Scope reduced", amount=20)
+        release = reservation.release_ids
+
+        with self.assertRaises(UserError):
+            release.with_user(self.approver).write({"amount": 1})
+        with self.assertRaises(UserError):
+            release.sudo().write({"amount": 1})
+        with self.assertRaises(UserError):
+            release.sudo().unlink()
+        with self.assertRaises(AccessError):
+            self.env["ngo.funding.reservation.release"].with_user(self.approver).create(
+                {"reservation_id": reservation.id, "amount": 5}
+            )

@@ -231,6 +231,18 @@ def main(env):
                     .action_release("NGO28 race release")
                 ),
             )
+        if operation == "release_partial":
+            reservation_id, amount, seen = target
+            return (
+                lambda: (
+                    worker_env["ngo.funding.reservation"].browse(reservation_id).read(["state"])
+                ),
+                lambda: (
+                    worker_env["ngo.funding.reservation"]
+                    .browse(reservation_id)
+                    .action_release("NGO30 race release", amount=amount, expected_open_amount=seen)
+                ),
+            )
         if operation == "link_order":
             order_id, request_id = target
             return (
@@ -488,6 +500,26 @@ def main(env):
     assert_books_reconcile(line)
     assert_no_orphans()
     done("release_commitment/attribute_bill", outcomes, retries)
+
+    # R7: the same partial release sent twice with the balance the approver saw.
+    line = funded_line()
+    expense = request_for(line, 250)
+    commit_fixtures()
+    reservation = reservation_of(expense)
+    outcomes, retries = race(
+        ("release_partial", (reservation.id, 100, 250), funding_approver.id),
+        ("release_partial", (reservation.id, 100, 250), funding_approver.id),
+    )
+    reservation = reservation_of(expense)
+    assert currency.compare_amounts(reservation.released_amount, 100) == 0, (
+        "A double click freed money twice",
+        reservation.released_amount,
+    )
+    assert len(reservation.release_ids) == 1, reservation.release_ids.mapped("amount")
+    row = assert_books_reconcile(line)
+    assert currency.compare_amounts(row["open"], 150) == 0, row
+    assert_no_orphans()
+    done("release_partial/release_partial (same balance)", outcomes, retries)
 
     env.cr.rollback()
     print("NGO28_CONCURRENCY_OK: all procurement races preserved the ledger invariants")

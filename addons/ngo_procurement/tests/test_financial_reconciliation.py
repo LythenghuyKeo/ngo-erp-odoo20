@@ -1,3 +1,6 @@
+import importlib.util
+from pathlib import Path
+
 from odoo.addons.account.tests.common import AccountTestInvoicingCommon
 from odoo.addons.ngo_expenses.tests.common import FundingCase
 from odoo.exceptions import AccessError, UserError, ValidationError
@@ -209,3 +212,91 @@ class TestFinancialReconciliation(AccountTestInvoicingCommon, FundingCase):
             self._reservation(request).with_user(self.purchase_user).action_release("Not mine")
 
         self.assertEqual(self._reservation(request).state, "reserved")
+
+    def _cancelled_after_partial_billing(self):
+        request = self._approved_expense()
+        order = self._linked_order(request, [50])
+        self._as(order, self.purchase_user).button_confirm()
+        self._attribute_bill(order, 20)
+        # Odoo's own cancel blocks posted bills; a direct write exercises the defensive path.
+        order.write({"state": "cancel"})
+        return request
+
+    def test_release_when_partly_billed_frees_only_the_unbilled_part(self):
+        request = self._cancelled_after_partial_billing()
+        self.assertEqual(self._figures(request), (30, 20, 50))
+        reservation = self._reservation(request)
+
+        reservation.with_user(self.funding_approver_28).action_release(
+            "Scope reduced", amount=10, expected_open_amount=30
+        )
+
+        self.assertEqual(self._figures(request), (20, 20, 60))
+        self.assertEqual((reservation.state, reservation.released_amount), ("reserved", 10))
+        self._assert_reconciled(request)
+
+    def test_release_when_remainder_released_after_billing_keeps_billed_as_actual(self):
+        request = self._cancelled_after_partial_billing()
+        reservation = self._reservation(request)
+
+        reservation.with_user(self.funding_approver_28).action_release("Request withdrawn")
+
+        self.assertEqual(self._figures(request), (0, 20, 80))
+        self.assertEqual(reservation.released_amount, 30)
+        self.assertEqual(request.state, "reservation_released")
+        with self.assertRaises(UserError):
+            reservation.with_user(self.funding_approver_28).action_release("Again")
+        self.assertEqual(self._figures(request), (0, 20, 80), "a repeat release frees nothing")
+        self._assert_reconciled(request)
+
+    def test_confirm_when_replacement_exceeds_balance_after_partial_release_is_rejected(self):
+        request = self._cancelled_after_partial_billing()
+        self._reservation(request).with_user(self.funding_approver_28).action_release(
+            "Scope reduced", amount=10
+        )
+
+        too_big = self._linked_order(request, [21])
+        with self.assertRaises(ValidationError):
+            self._as(too_big, self.purchase_user).button_confirm()
+        too_big.write({"state": "cancel"})
+        fits = self._linked_order(request, [20])
+        self._as(fits, self.purchase_user).button_confirm()
+
+        self.assertEqual(self._figures(request), (20, 20, 60))
+        self._assert_reconciled(request)
+
+    def test_release_when_partial_and_order_is_active_is_rejected(self):
+        request = self._approved_expense()
+        order = self._linked_order(request, [30])
+        self._as(order, self.purchase_user).button_confirm()
+
+        with self.assertRaisesRegex(UserError, "Cancel the active RFQ"):
+            self._reservation(request).with_user(self.funding_approver_28).action_release(
+                "Direct call", amount=10
+            )
+
+        self.assertEqual(self._reservation(request).released_amount, 0)
+
+    def test_migration_when_released_reservation_has_no_history_records_amount_freed(self):
+        request = self._cancelled_after_partial_billing()
+        reservation = self._reservation(request)
+        reservation.with_user(self.funding_approver_28).action_release("Request withdrawn")
+        # Raw SQL on purpose: reproduce a reservation released before releases were itemised.
+        self.env.flush_all()
+        self.env.cr.execute(
+            "DELETE FROM ngo_funding_reservation_release WHERE reservation_id = %s",
+            [reservation.id],
+        )
+        self.env.invalidate_all()
+        path = Path(__file__).parents[1] / "migrations" / "20.0.1.6.0" / "post-migration.py"
+        spec = importlib.util.spec_from_file_location("ngo30_post_migration", path)
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+
+        module.migrate(self.env.cr, "20.0.1.5.0")
+        module.migrate(self.env.cr, "20.0.1.5.0")
+        self.env.invalidate_all()
+
+        self.assertEqual(reservation.release_ids.mapped("amount"), [30])
+        self.assertEqual(reservation.released_amount, 30)
+        self.assertEqual(self._figures(request), (0, 20, 80))

@@ -15,7 +15,8 @@ that reservation release also takes:
 
 - the expense request is `approved_pending_reservation` and its reservation is `reserved`;
 - the order currency equals the reservation currency (no conversion is attempted);
-- the order `amount_total`, including tax, does not exceed the reserved amount.
+- the order `amount_total`, including tax, does not exceed the reserved amount less any partial
+  release ([NGO-30](ngo-30-reservation-release.md)).
 
 The same check runs as a constraint on confirmed (`purchase` or `done`) linked orders, so raising a
 line price or quantity, adding a line or changing the currency after confirmation is rejected too.

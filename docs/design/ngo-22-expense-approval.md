@@ -58,8 +58,9 @@ reason fields.
 ## Reservation boundary
 
 Final approval creates a retained reservation and reduces available budget atomically. Funding
-Approvers may release a reservation with a reason when no active RFQ is linked; release is
-terminal and moves the request to `reservation_released`. Reservation creation does not authorize
+Approvers may release a reservation with a reason when no active RFQ is linked. Releasing the
+whole open balance is terminal and moves the request to `reservation_released`; a partial
+release keeps it reserved ([NGO-30](ngo-30-reservation-release.md)). Reservation creation does not authorize
 spending by itself. NGO-26 lets a linked purchase order confirm within the reservation
 ([NGO-26 contract](ngo-26-po-confirmation-reservation.md)). NGO-23 links an
 approved-pending-reservation request to an unconfirmed RFQ
