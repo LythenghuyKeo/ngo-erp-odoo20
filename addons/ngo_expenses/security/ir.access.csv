@@ -13,3 +13,5 @@ ngo_expense_event_manager,Expense manager approval history,ngo.expense.approval.
 ngo_expense_event_grant_approver,Grant approver expense history,ngo.expense.approval.event,ngo_grants.group_grant_approver,r,
 ngo_funding_reservation_company_boundary,Funding reservation company boundary,ngo.funding.reservation,,crud,"[('company_id', 'in', company_ids)]"
 ngo_funding_reservation_funding_approver,Funding reservation release authority,ngo.funding.reservation,ngo_projects.group_funding_approver,r,
+ngo_funding_reservation_release_company_boundary,Funding reservation release company boundary,ngo.funding.reservation.release,,crud,"[('company_id', 'in', company_ids)]"
+ngo_funding_reservation_release_funding_approver,Funding reservation release history,ngo.funding.reservation.release,ngo_projects.group_funding_approver,r,

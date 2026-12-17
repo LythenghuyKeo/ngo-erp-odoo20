@@ -211,7 +211,8 @@ class PurchaseOrder(models.Model):
             )
             if (
                 reservation.currency_id.compare_amounts(
-                    order.amount_total + earlier_billed, reservation.amount
+                    order.amount_total + earlier_billed,
+                    reservation.amount - reservation.released_amount,
                 )
                 > 0
             ):

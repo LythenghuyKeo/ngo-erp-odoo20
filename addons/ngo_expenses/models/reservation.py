@@ -6,6 +6,8 @@ from odoo import api, fields, models
 from odoo.addons.ngo_projects.models.access import check_funding_approver
 from odoo.exceptions import AccessError, UserError, ValidationError
 
+from ..domain.reservation_rules import BalanceChanged, ReleaseError, plan_release
+
 
 class NgoFundingReservation(models.Model):
     _name = "ngo.funding.reservation"
@@ -48,6 +50,16 @@ class NgoFundingReservation(models.Model):
         readonly=True,
         help="Amount this reservation still blocks on its budget line.",
     )
+    released_amount = fields.Monetary(
+        currency_field="currency_id",
+        compute="_compute_released_amount",
+        store=True,
+        readonly=True,
+        help="Total freed by retained partial and final releases.",
+    )
+    release_ids = fields.One2many(
+        "ngo.funding.reservation.release", "reservation_id", readonly=True, copy=False
+    )
     state = fields.Selection(
         [("reserved", "Reserved"), ("released", "Released")],
         required=True,
@@ -68,10 +80,33 @@ class NgoFundingReservation(models.Model):
         "An expense request can have only one funding reservation.",
     )
 
-    @api.depends("amount", "state")
+    @api.depends("release_ids.amount")
+    def _compute_released_amount(self):
+        for reservation in self:
+            reservation.released_amount = sum(reservation.release_ids.mapped("amount"))
+
+    @api.depends("amount", "state", "released_amount")
     def _compute_open_amount(self):
         for reservation in self:
-            reservation.open_amount = reservation.amount if reservation.state == "reserved" else 0.0
+            reservation.open_amount = (
+                reservation.currency_id.round(reservation.amount - reservation.released_amount)
+                if reservation.state == "reserved"
+                else 0.0
+            )
+
+    @api.constrains("amount", "released_amount")
+    def _check_released_within_amount(self):
+        for reservation in self:
+            if (
+                reservation.currency_id.compare_amounts(
+                    reservation.released_amount, reservation.amount
+                )
+                > 0
+                or reservation.currency_id.compare_amounts(reservation.released_amount, 0) < 0
+            ):
+                raise ValidationError(
+                    self.env._("Released amounts cannot exceed the reserved amount.")
+                )
 
     @api.model_create_multi
     def create(self, vals_list):
@@ -269,29 +304,65 @@ class NgoFundingReservation(models.Model):
         super(NgoFundingReservation, self.sudo()).create(values)
         return True
 
-    def action_release(self, reason):
+    def action_release(self, reason, amount=None, expected_open_amount=None):
+        """Free part or all of the open balance; the whole balance when ``amount`` is omitted.
+
+        ``expected_open_amount`` is the balance the approver saw. A different current balance
+        rejects the call, so a retried or double-clicked release cannot free money twice.
+        """
         check_funding_approver(self.env)
         self.ensure_one()
         self.check_access("read")
         if not isinstance(reason, str) or not reason.strip():
             raise ValidationError(self.env._("A release reason is required."))
-        # Role and company access were checked above; elevation is only for the audited write.
+        # sudo: role and company access were checked above; elevation is only for the audited write.
         reservation = self.sudo()
+        # Lock before reading the balance so release serializes with approval and confirmation.
         reservation.budget_line_id.allocation_id._lock()
         reservation.invalidate_recordset()
         if reservation.state != "reserved":
             raise UserError(self.env._("Only active reservations can be released."))
         with self.env.cr.savepoint():
             reservation._check_release_allowed()
-            reservation.expense_request_id._mark_reservation_released()
-            super(NgoFundingReservation, reservation).write(
+            balance = reservation.open_amount
+            try:
+                release_amount, is_final = plan_release(
+                    balance, amount, expected_open_amount, reservation.currency_id.rounding
+                )
+            except BalanceChanged as error:
+                raise UserError(
+                    self.env._(
+                        "The open balance is now %(balance)s. Reload and try again.",
+                        balance=balance,
+                    )
+                ) from error
+            except ReleaseError as error:
+                raise ValidationError(
+                    self.env._("Release at most the open balance of %(balance)s.", balance=balance)
+                ) from error
+            now = fields.Datetime.now()
+            # sudo: history rows are system-owned; only this authorized release creates one.
+            self.env["ngo.funding.reservation.release"].sudo().create(
                 {
-                    "state": "released",
+                    "reservation_id": reservation.id,
+                    "amount": reservation.currency_id.round(release_amount),
+                    "balance_before": balance,
+                    "is_final": is_final,
+                    "reason": reason.strip(),
                     "released_by": self.env.uid,
-                    "released_on": fields.Datetime.now(),
-                    "release_reason": reason.strip(),
+                    "released_on": now,
                 }
             )
+            if is_final:
+                reservation.expense_request_id._mark_reservation_released()
+                super(NgoFundingReservation, reservation).write(
+                    {
+                        "state": "released",
+                        "released_by": self.env.uid,
+                        "released_on": now,
+                        "release_reason": reason.strip(),
+                    }
+                )
         return True
 
     def _check_release_allowed(self):

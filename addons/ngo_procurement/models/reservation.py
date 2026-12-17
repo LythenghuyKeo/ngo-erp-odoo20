@@ -25,6 +25,7 @@ class NgoFundingReservation(models.Model):
             )
 
     @api.depends(
+        "released_amount",
         "expense_request_id.ngo_commitment_ids.billed_amount",
         "expense_request_id.ngo_commitment_ids.purchase_line_id.order_id.state",
     )
@@ -40,7 +41,7 @@ class NgoFundingReservation(models.Model):
             )
             reservation.open_amount = reservation.currency_id.round(
                 reservation_open(
-                    reservation.amount,
+                    reservation.amount - reservation.released_amount,
                     sum(commitments.mapped("billed_amount")),
                     carried,
                 )

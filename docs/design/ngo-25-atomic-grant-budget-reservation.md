@@ -10,8 +10,8 @@ blocked until the later procurement integration.
 
 Each expense request has at most one reservation, identified by its database ID and unique
 `expense_request_id`. The reservation stores its budget line, currency-bound amount, creating
-approver, and server timestamp. A reservation starts `reserved` and can be released once by a
-Funding Approver with a non-blank reason. Release is terminal and moves the expense to
+approver, and server timestamp. A reservation starts `reserved`. A Funding Approver frees all or part of its open balance with a
+non-blank reason ([NGO-30](ngo-30-reservation-release.md)). Releasing the whole balance is terminal and moves the expense to
 `reservation_released`; a replacement expense request is required to reserve again. An active RFQ
 must be cancelled before its reservation can be released. Reservation rows are retained and cannot
 be edited or deleted through RPC.
